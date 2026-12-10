@@ -1,0 +1,760 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   MONOCHROME BLACK THEME SYSTEM (DARK & LIGHT MODES)
+   All blue, cyan, indigo, and blue-tinted slate tones are unified to pure black
+   and high-contrast neutral monochrome.
+   ============================================================================ */
+
+/* Global Monochrome for Header + Orange Accents for Main Content (Below Header) */
+.text-cyan-400,
+.text-cyan-300,
+.text-cyan-200,
+.text-blue-400,
+.text-blue-300,
+.text-blue-200,
+.text-indigo-400,
+.text-indigo-300,
+.text-indigo-200,
+.text-emerald-400,
+.text-emerald-300,
+.text-emerald-200,
+.text-purple-400,
+.text-purple-300,
+.text-purple-200 {
+  color: #fb923c !important;
+}
+
+header .text-cyan-400,
+header .text-cyan-300,
+header .text-cyan-200,
+header .text-blue-400,
+header .text-blue-300,
+header .text-blue-200,
+header .text-indigo-400,
+header .text-indigo-300,
+header .text-indigo-200,
+header .text-emerald-400,
+header .text-emerald-300,
+header .text-emerald-200,
+header .text-purple-400,
+header .text-purple-300,
+header .text-purple-200 {
+  color: #f5f5f5 !important;
+}
+
+.bg-cyan-600,
+.bg-cyan-500,
+.bg-blue-600,
+.bg-blue-500,
+.bg-indigo-600,
+.bg-indigo-500,
+.bg-emerald-600,
+.bg-emerald-500,
+.bg-purple-600,
+.bg-purple-500,
+:not(.bg-clip-text)[class*="from-cyan-500"],
+:not(.bg-clip-text)[class*="from-cyan-600"],
+:not(.bg-clip-text)[class*="from-blue-500"],
+:not(.bg-clip-text)[class*="from-blue-600"],
+:not(.bg-clip-text)[class*="from-emerald-600"],
+:not(.bg-clip-text)[class*="from-purple-600"] {
+  background-image: linear-gradient(135deg, #f97316 0%, #ea580c 100%) !important;
+  background-color: #ea580c !important;
+  border: 1px solid #fb923c !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 14px rgba(249, 115, 22, 0.28) !important;
+}
+
+.bg-cyan-500\/10,
+.bg-cyan-500\/15,
+.bg-cyan-500\/20,
+.bg-cyan-500\/25,
+.bg-blue-500\/10,
+.bg-blue-500\/15,
+.bg-blue-500\/20,
+.bg-indigo-500\/10,
+.bg-indigo-500\/15,
+.bg-indigo-500\/20,
+.bg-emerald-500\/10,
+.bg-emerald-500\/15,
+.bg-emerald-500\/20,
+.bg-emerald-600\/20,
+.bg-purple-500\/10,
+.bg-purple-500\/15,
+.bg-purple-500\/20,
+.bg-purple-600\/20,
+[class*="from-cyan-500/20"],
+[class*="from-cyan-500/25"] {
+  background-image: none !important;
+  background-color: rgba(249, 115, 22, 0.14) !important;
+}
+
+header .bg-cyan-500\/10,
+header .bg-cyan-500\/15,
+header .bg-cyan-500\/20,
+header .bg-cyan-500\/25,
+header [class*="from-cyan-500/20"],
+header [class*="from-cyan-500/25"] {
+  background-image: none !important;
+  background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+.border-cyan-400,
+.border-cyan-500,
+.border-cyan-500\/50,
+.border-cyan-500\/40,
+.border-cyan-500\/35,
+.border-cyan-500\/30,
+.border-cyan-500\/20,
+.border-blue-500,
+.border-blue-500\/40,
+.border-blue-500\/30,
+.border-indigo-500,
+.border-indigo-500\/40,
+.border-indigo-500\/30,
+.border-emerald-500,
+.border-emerald-500\/50,
+.border-emerald-500\/40,
+.border-emerald-500\/30,
+.border-emerald-500\/20,
+.border-purple-500,
+.border-purple-500\/50,
+.border-purple-500\/40,
+.border-purple-500\/30,
+.border-purple-500\/20 {
+  border-color: rgba(249, 115, 22, 0.42) !important;
+}
+
+header .border-cyan-400,
+header .border-cyan-500,
+header .border-cyan-500\/50,
+header .border-cyan-500\/40,
+header .border-cyan-500\/35,
+header .border-cyan-500\/30,
+header .border-cyan-500\/20 {
+  border-color: rgba(255, 255, 255, 0.35) !important;
+}
+
+/* ============================================================================
+   DARK MODE (Pure Black & Charcoal Atmosphere — Zero Blue Tint)
+   ============================================================================ */
+html.dark-mode,
+html.dark-mode body {
+  background-color: #000000 !important;
+  color: #f5f5f5;
+  color-scheme: dark;
+}
+
+html.dark-mode .min-h-screen.bg-slate-950 {
+  background: #000000 !important;
+  background-color: #000000 !important;
+}
+
+html.dark-mode header.bg-slate-900\/95 {
+  background: #080808 !important;
+  border-bottom-color: #1f1f1f !important;
+}
+
+html.dark-mode footer.bg-slate-950\/80 {
+  background-color: #050505 !important;
+  border-top-color: #1a1a1a !important;
+}
+
+html.dark-mode :not(header).bg-slate-900,
+html.dark-mode :not(header).bg-slate-900\/95,
+html.dark-mode .bg-slate-900\/90,
+html.dark-mode .bg-slate-900\/80,
+html.dark-mode .bg-slate-900\/70,
+html.dark-mode .bg-slate-900\/60,
+html.dark-mode .bg-slate-900\/50,
+html.dark-mode .bg-slate-900\/40 {
+  background-color: #0f0f0f !important;
+}
+
+html.dark-mode :not(.min-h-screen):not(.fixed).bg-slate-950,
+html.dark-mode :not(.fixed).bg-slate-950\/80,
+html.dark-mode :not(.fixed).bg-slate-950\/70,
+html.dark-mode :not(.fixed).bg-slate-950\/60,
+html.dark-mode :not(.fixed).bg-slate-950\/50,
+html.dark-mode :not(.fixed).bg-slate-950\/40 {
+  background-color: #070707 !important;
+}
+
+html.dark-mode .bg-slate-800,
+html.dark-mode .bg-slate-800\/80,
+html.dark-mode .bg-slate-800\/60,
+html.dark-mode .bg-slate-800\/50,
+html.dark-mode .bg-slate-800\/40 {
+  background-color: #1a1a1a !important;
+  border-color: #2e2e2e !important;
+}
+
+html.dark-mode .hover\:bg-slate-700:hover,
+html.dark-mode .hover\:bg-slate-800:hover,
+html.dark-mode .hover\:bg-slate-850:hover {
+  background-color: #262626 !important;
+}
+
+html.dark-mode .border-slate-900,
+html.dark-mode .border-slate-800,
+html.dark-mode .border-slate-800\/80,
+html.dark-mode .border-slate-800\/60,
+html.dark-mode .border-slate-700,
+html.dark-mode .border-slate-700\/90,
+html.dark-mode .border-slate-700\/80,
+html.dark-mode .border-slate-700\/60 {
+  border-color: #242424 !important;
+}
+
+html.dark-mode input,
+html.dark-mode select,
+html.dark-mode textarea {
+  background-color: #070707 !important;
+  border-color: #262626 !important;
+  color: #ffffff !important;
+}
+
+html.dark-mode main input:focus,
+html.dark-mode main select:focus,
+html.dark-mode main textarea:focus {
+  border-color: #f97316 !important;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.18) !important;
+}
+
+html.dark-mode header input:focus {
+  border-color: #737373 !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12) !important;
+}
+
+html.dark-mode .text-slate-100,
+html.dark-mode .text-slate-200 {
+  color: #e5e5e5 !important;
+}
+
+html.dark-mode .text-slate-300 {
+  color: #d4d4d4 !important;
+}
+
+html.dark-mode .text-slate-400 {
+  color: #a3a3a3 !important;
+}
+
+html.dark-mode .text-slate-500,
+html.dark-mode .text-slate-600 {
+  color: #737373 !important;
+}
+
+/* ============================================================================
+   LIGHT MODE (Pure Black & White Monochrome Atmosphere — Zero Blue Tint)
+   ============================================================================ */
+html.light-mode,
+html.light-mode body {
+  background-color: #FFFFFF !important;
+  color: #0a0a0a;
+  color-scheme: light;
+}
+
+/* 1. Root & Main Layout Surfaces */
+html.light-mode .min-h-screen.bg-slate-950 {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  color: #0a0a0a !important;
+}
+
+html.light-mode header.bg-slate-900\/95 {
+  background: linear-gradient(90deg, #000000 0%, #121212 50%, #080808 100%) !important;
+  border-bottom-color: #262626 !important;
+  box-shadow: 0 8px 20px -3px rgba(0, 0, 0, 0.25) !important;
+  color: #ffffff !important;
+}
+
+html.light-mode footer.bg-slate-950\/80 {
+  background-color: #ffffff !important;
+  border-top-color: #e4e4e7 !important;
+}
+
+/* 2. Card, Panel & Modal Surfaces */
+html.light-mode :not(header).bg-slate-900,
+html.light-mode :not(header).bg-slate-900\/95,
+html.light-mode .bg-slate-900\/90,
+html.light-mode .bg-slate-900\/80,
+html.light-mode .bg-slate-900\/70,
+html.light-mode .bg-slate-900\/60,
+html.light-mode .bg-slate-900\/50,
+html.light-mode .bg-slate-900\/40 {
+  background-color: #ffffff !important;
+  box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.07), 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Modal Backdrops */
+html.light-mode .fixed.inset-0.bg-slate-950\/80,
+html.light-mode .fixed.inset-0.bg-black\/70,
+html.light-mode .fixed.inset-0.bg-black\/75 {
+  background-color: rgba(0, 0, 0, 0.5) !important;
+}
+
+/* Inner Wells & Sub-containers */
+html.light-mode :not(.min-h-screen):not(.fixed).bg-slate-950,
+html.light-mode :not(.fixed).bg-slate-950\/80,
+html.light-mode :not(.fixed).bg-slate-950\/70,
+html.light-mode :not(.fixed).bg-slate-950\/60,
+html.light-mode :not(.fixed).bg-slate-950\/50,
+html.light-mode :not(.fixed).bg-slate-950\/40 {
+  background-color: #fafafa !important;
+}
+
+/* Interactive Secondary Buttons & Tags */
+html.light-mode .bg-slate-800,
+html.light-mode .bg-slate-800\/80,
+html.light-mode .bg-slate-800\/60,
+html.light-mode .bg-slate-800\/50,
+html.light-mode .bg-slate-800\/40 {
+  background-color: #f4f4f5 !important;
+  border-color: #d4d4d8 !important;
+  color: #111111 !important;
+}
+
+html.light-mode .hover\:bg-slate-700:hover,
+html.light-mode .hover\:bg-slate-800:hover,
+html.light-mode .hover\:bg-slate-850:hover {
+  background-color: #e4e4e7 !important;
+}
+
+/* Light Mode Tinted Badges & Boxes (Orange Accents Below Header) */
+html.light-mode .bg-cyan-500\/10,
+html.light-mode .bg-cyan-500\/15,
+html.light-mode .bg-cyan-500\/20,
+html.light-mode .bg-cyan-500\/25,
+html.light-mode .bg-blue-500\/10,
+html.light-mode .bg-blue-500\/15,
+html.light-mode .bg-blue-500\/20,
+html.light-mode .bg-indigo-500\/10,
+html.light-mode .bg-indigo-500\/15,
+html.light-mode .bg-indigo-500\/20,
+html.light-mode [class*="from-cyan-500/20"],
+html.light-mode [class*="from-cyan-500/25"] {
+  background-image: none !important;
+  background-color: #fff7ed !important;
+}
+
+html.light-mode .border-cyan-400,
+html.light-mode .border-cyan-500,
+html.light-mode .border-cyan-500\/50,
+html.light-mode .border-cyan-500\/40,
+html.light-mode .border-cyan-500\/35,
+html.light-mode .border-cyan-500\/30,
+html.light-mode .border-cyan-500\/20,
+html.light-mode .border-blue-500,
+html.light-mode .border-indigo-500 {
+  border-color: #fb923c !important;
+}
+
+/* ============================================================================
+   SCHEDULE CARDS & CARD BUTTONS IN LIGHT MODE (BLACK MONOCHROME PALETTE)
+   ============================================================================ */
+
+html.light-mode .syncz-day-column {
+  background-color: #ffffff !important;
+  border-color: #e4e4e7 !important;
+  box-shadow: 0 4px 16px -2px rgba(0, 0, 0, 0.06), 0 1px 3px 0 rgba(0, 0, 0, 0.04) !important;
+}
+
+html.light-mode .syncz-slot-card {
+  background-color: #ffffff !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06) !important;
+}
+
+.syncz-slot-available,
+.syncz-slot-booked-partner {
+  border-color: #262626 !important;
+}
+
+.syncz-slot-available:hover,
+.syncz-slot-booked-partner:hover {
+  border-color: #525252 !important;
+}
+
+html.light-mode .syncz-slot-available,
+html.light-mode .syncz-slot-booked-partner,
+html.light-mode .syncz-slot-booked,
+html.light-mode .syncz-booking-card {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border-color: #d4d4d8 !important;
+}
+
+html.light-mode .syncz-slot-available:hover,
+html.light-mode .syncz-slot-booked-partner:hover,
+html.light-mode .syncz-booking-card:hover {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  border-color: #71717a !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08) !important;
+}
+
+html.light-mode .syncz-slot-locked {
+  background-color: #fafafa !important;
+  border-color: #a1a1aa !important;
+}
+
+html.light-mode .syncz-slot-book-btn,
+html.light-mode .syncz-slot-edit-btn,
+html.light-mode .syncz-slot-lock-btn,
+html.light-mode .syncz-card-secondary-btn {
+  background: #111111 !important;
+  border-color: #000000 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+html.light-mode .syncz-slot-book-btn *,
+html.light-mode .syncz-slot-edit-btn *,
+html.light-mode .syncz-slot-lock-btn *,
+html.light-mode .syncz-card-secondary-btn * {
+  color: #ffffff !important;
+}
+
+html.light-mode .group:hover .syncz-slot-book-btn,
+html.light-mode .group:hover .syncz-slot-edit-btn,
+html.light-mode .syncz-slot-lock-btn:hover,
+html.light-mode .syncz-card-secondary-btn:hover {
+  background: #27272a !important;
+  border-color: #18181b !important;
+  color: #ffffff !important;
+}
+
+html.light-mode .syncz-slot-unlock-btn {
+  background: linear-gradient(135deg, #d97706 0%, #ea580c 100%) !important;
+  border-color: #b45309 !important;
+  color: #ffffff !important;
+}
+
+html.light-mode .syncz-slot-unlock-btn * {
+  color: #ffffff !important;
+}
+
+html.light-mode .syncz-slot-delete-btn,
+html.light-mode .syncz-card-danger-btn {
+  background: #ffe4e6 !important;
+  border-color: #fda4af !important;
+  color: #be123c !important;
+  box-shadow: none !important;
+}
+
+html.light-mode .syncz-slot-delete-btn *,
+html.light-mode .syncz-card-danger-btn * {
+  color: #be123c !important;
+}
+
+html.light-mode .syncz-slot-confirmed-badge,
+html.light-mode .syncz-badge-available,
+html.light-mode .syncz-badge-booked,
+html.light-mode .syncz-filter-chip,
+html.light-mode .syncz-week-tag {
+  background-color: #f4f4f5 !important;
+  border-color: #d4d4d8 !important;
+  color: #111111 !important;
+}
+
+html.light-mode .syncz-week-tag button,
+html.light-mode .syncz-week-tag button *,
+html.light-mode .syncz-filter-chip,
+html.light-mode .syncz-filter-chip *,
+html.light-mode .syncz-badge-available *,
+html.light-mode .syncz-badge-booked * {
+  color: #111111 !important;
+}
+
+html.light-mode .syncz-week-tag button:hover,
+html.light-mode .syncz-filter-chip:hover {
+  background-color: #e4e4e7 !important;
+  border-color: #18181b !important;
+  color: #000000 !important;
+}
+
+/* 3. Tinted Status & Metric Surfaces in Light Mode */
+html.light-mode .bg-indigo-950\/50,
+html.light-mode .bg-indigo-950\/40,
+html.light-mode .bg-blue-950\/60,
+html.light-mode .bg-blue-950\/40,
+html.light-mode .bg-blue-950\/30,
+html.light-mode .bg-purple-950\/40,
+html.light-mode .bg-cyan-950\/40,
+html.light-mode .bg-emerald-950\/40 {
+  background: #fafafa !important;
+}
+
+html.light-mode .bg-rose-950\/80,
+html.light-mode .bg-rose-950\/40,
+html.light-mode .hover\:bg-rose-950:hover,
+html.light-mode .hover\:bg-rose-900\/60:hover {
+  background-color: #ffe4e6 !important;
+}
+
+html.light-mode [class*="from-cyan-950"],
+html.light-mode [class*="from-emerald-950"],
+html.light-mode [class*="from-blue-950"],
+html.light-mode [class*="from-purple-950"] {
+  background-image: linear-gradient(135deg, #fafafa 0%, #f4f4f5 100%) !important;
+  border-color: #d4d4d8 !important;
+}
+
+/* 4. Borders & Dividers in Light Mode */
+html.light-mode .border-slate-900,
+html.light-mode .border-slate-800,
+html.light-mode .border-slate-800\/80,
+html.light-mode .border-slate-800\/60,
+html.light-mode .border-slate-700,
+html.light-mode .border-slate-700\/90,
+html.light-mode .border-slate-700\/80,
+html.light-mode .border-slate-700\/60 {
+  border-color: #e4e4e7 !important;
+}
+
+html.light-mode .divide-slate-800 > :not([hidden]) ~ :not([hidden]),
+html.light-mode .divide-slate-800\/60 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e4e4e7 !important;
+}
+
+/* 5. Form Inputs, Selects & Textareas in Light Mode */
+html.light-mode input,
+html.light-mode select,
+html.light-mode textarea {
+  background-color: #ffffff !important;
+  border-color: #d4d4d8 !important;
+  color: #0a0a0a !important;
+}
+
+html.light-mode input::placeholder,
+html.light-mode textarea::placeholder {
+  color: #71717a !important;
+}
+
+html.light-mode main input:focus,
+html.light-mode main select:focus,
+html.light-mode main textarea:focus {
+  border-color: #ea580c !important;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.16) !important;
+}
+
+/* 6. Typography Hierarchy & Contrast in Light Mode */
+html.light-mode .text-white,
+html.light-mode .text-slate-100,
+html.light-mode .text-slate-200 {
+  color: #0a0a0a !important;
+}
+
+html.light-mode .text-slate-300 {
+  color: #27272a !important;
+}
+
+html.light-mode .text-slate-400 {
+  color: #525252 !important;
+}
+
+html.light-mode .text-slate-500,
+html.light-mode .text-slate-600 {
+  color: #71717a !important;
+}
+
+/* Preserve crisp white text on solid orange buttons below header */
+html.light-mode .bg-emerald-600,
+html.light-mode .bg-emerald-500,
+html.light-mode .bg-cyan-600,
+html.light-mode .bg-cyan-500,
+html.light-mode .bg-blue-600,
+html.light-mode .bg-blue-500,
+html.light-mode .bg-purple-600,
+html.light-mode .bg-purple-500,
+html.light-mode .bg-indigo-600,
+html.light-mode .bg-indigo-500,
+html.light-mode .bg-rose-600,
+html.light-mode .bg-rose-500,
+html.light-mode :not(.bg-clip-text)[class*="from-cyan-500"],
+html.light-mode :not(.bg-clip-text)[class*="from-cyan-600"],
+html.light-mode :not(.bg-clip-text)[class*="from-emerald-600"],
+html.light-mode :not(.bg-clip-text)[class*="from-blue-600"],
+html.light-mode :not(.bg-clip-text)[class*="from-purple-600"],
+html.light-mode .group:hover [class*="group-hover:from-cyan-500"],
+html.light-mode .group:hover .group-hover\:bg-cyan-500,
+html.light-mode .group:hover .group-hover\:bg-emerald-500 {
+  background-image: linear-gradient(135deg, #f97316 0%, #ea580c 100%) !important;
+  background-color: #ea580c !important;
+  border-color: #c2410c !important;
+  color: #ffffff !important;
+}
+
+html.light-mode .bg-emerald-600 *,
+html.light-mode .bg-cyan-600 *,
+html.light-mode .bg-blue-600 *,
+html.light-mode .bg-purple-600 *,
+html.light-mode .bg-indigo-600 *,
+html.light-mode .bg-rose-600 *,
+html.light-mode :not(.bg-clip-text)[class*="from-cyan-500"] *,
+html.light-mode :not(.bg-clip-text)[class*="from-cyan-600"] *,
+html.light-mode :not(.bg-clip-text)[class*="from-emerald-600"] *,
+html.light-mode :not(.bg-clip-text)[class*="from-blue-600"] *,
+html.light-mode :not(.bg-clip-text)[class*="from-purple-600"] *,
+html.light-mode .group:hover [class*="group-hover:from-cyan-500"] *,
+html.light-mode .group:hover .group-hover\:bg-cyan-500 *,
+html.light-mode .group:hover .group-hover\:bg-emerald-500 * {
+  color: #ffffff !important;
+}
+
+/* 7. Orange Accent Colors in Light Mode (Below Header) */
+html.light-mode .text-cyan-400,
+html.light-mode .text-cyan-300,
+html.light-mode .text-emerald-400,
+html.light-mode .text-emerald-300,
+html.light-mode .text-blue-400,
+html.light-mode .text-blue-300,
+html.light-mode .text-blue-200,
+html.light-mode .text-indigo-400,
+html.light-mode .text-indigo-300,
+html.light-mode .text-purple-400,
+html.light-mode .text-purple-300 {
+  color: #ea580c !important;
+}
+
+html.light-mode .text-amber-400,
+html.light-mode .text-amber-300 {
+  color: #d97706 !important;
+}
+
+html.light-mode .text-orange-400,
+html.light-mode .text-orange-300 {
+  color: #ea580c !important;
+}
+
+html.light-mode .text-green-400,
+html.light-mode .text-green-300 {
+  color: #15803d !important;
+}
+
+html.light-mode .text-rose-400,
+html.light-mode .text-rose-300 {
+  color: #e11d48 !important;
+}
+
+/* 8. Pure Black Header in Both Modes + Brand Title Styling */
+.syncz-brand-title,
+html.dark-mode .syncz-brand-title {
+  background-image: linear-gradient(to right, #ffffff, #e5e5e5, #a3a3a3) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+html.light-mode .syncz-brand-title {
+  background-image: linear-gradient(to right, #000000, #18181b, #3f3f46) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+html.light-mode header .syncz-brand-title {
+  background-image: linear-gradient(to right, #ffffff, #f4f4f5, #d4d4d8) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+header .syncz-header-logo-box,
+html.light-mode header .syncz-header-logo-box {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+html.light-mode header .bg-slate-950,
+html.light-mode header .bg-slate-950\/80 {
+  background-color: #141414 !important;
+  border-color: #333333 !important;
+  color: #ffffff !important;
+}
+
+html.light-mode header input {
+  background-color: #141414 !important;
+  border-color: #333333 !important;
+  color: #ffffff !important;
+}
+
+html.light-mode header input::placeholder {
+  color: #a1a1aa !important;
+}
+
+html.light-mode header .bg-slate-800,
+html.light-mode header .bg-slate-800\/80 {
+  background-color: #1a1a1a !important;
+  border-color: #333333 !important;
+  color: #f4f4f5 !important;
+}
+
+html.light-mode header .bg-slate-800:hover,
+html.light-mode header .bg-slate-800\/80:hover {
+  background-color: #27272a !important;
+  color: #ffffff !important;
+}
+
+html.light-mode header [class*="from-cyan-500/25"] {
+  background-color: #27272a !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+}
+
+html.light-mode header .text-slate-300,
+html.light-mode header .text-white {
+  color: #f4f4f5 !important;
+}
+
+html.light-mode header .text-cyan-400,
+html.light-mode header .text-cyan-300,
+html.light-mode header .text-emerald-400,
+html.light-mode header .text-emerald-300,
+html.light-mode header .text-blue-400,
+html.light-mode header .text-blue-300,
+html.light-mode header .text-purple-400,
+html.light-mode header .text-purple-300 {
+  color: #ffffff !important;
+}
+
+/* Header Dropdown Menu in Light Mode */
+html.light-mode header .syncz-agency-menu {
+  background-color: #0f0f0f !important;
+  border-color: #27272a !important;
+  box-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.45) !important;
+}
+
+html.light-mode header .syncz-agency-menu .text-slate-200 {
+  color: #e4e4e7 !important;
+}
+
+html.light-mode header .syncz-agency-menu .bg-cyan-500\/20 {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+
+html.light-mode header .syncz-agency-menu button:hover {
+  background-color: #1f1f22 !important;
+  color: #ffffff !important;
+}
+
+/* Footer Brand Text in Light Mode */
+html.light-mode footer .bg-clip-text {
+  background-image: linear-gradient(to right, #000000, #27272a) !important;
+}
+
+/* Prevent native date/time inputs from overflowing cards on mobile Safari/WebKit */
+input[type="date"],
+input[type="time"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
