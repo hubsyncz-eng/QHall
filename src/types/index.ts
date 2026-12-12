@@ -25,11 +25,15 @@ export interface Agency {
   createdAt: string;
 }
 
+export type MinistryAccessRole = 'admin' | 'evaluator' | 'member';
+
 export interface UserSession {
   role: UserRole;
   id: string;
   name: string;
   email: string;
+  ministryRole?: MinistryAccessRole;
+  memberId?: string;
   agencyId?: string;
   partnerId?: string;
   representative?: string;
@@ -245,6 +249,9 @@ export interface MinistryMember {
   joinedAt: string;
   exitDate?: string;
   roles: string;
+  accessRole?: MinistryAccessRole;
+  username?: string;
+  password?: string;
   vocalEvaluation?: MemberVocalEvaluationData;
   createdAt: string;
   updatedAt: string;

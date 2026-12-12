@@ -23,12 +23,12 @@ jobs:
 
     steps:
       - name: Baixar código
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Preparar Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22'
 
       - name: Instalar dependências
         run: npm install
@@ -36,14 +36,17 @@ jobs:
       - name: Gerar site
         run: npm run build
 
+      - name: Garantir fallback SPA (404.html)
+        run: cp dist/index.html dist/404.html
+
       - name: Configurar Pages
-        uses: actions/configure-pages@v6
+        uses: actions/configure-pages@v5
 
       - name: Enviar site gerado
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
       - name: Publicar
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@v4

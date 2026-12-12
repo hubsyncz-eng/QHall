@@ -13,6 +13,7 @@ import {
   BookingOutcome,
   BookingSegmento,
   FidelizacaoResponsavel,
+  MinistryMember,
 } from '../types/index.ts';
 import {
   db,
@@ -69,9 +70,9 @@ interface RealtimeContextValue {
   setConstrutoraActiveView: (
     view: 'schedule' | 'dashboard' | 'partners' | 'empreendimentos'
   ) => void;
-  ministryActiveView: 'home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao';
+  ministryActiveView: 'home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes';
   setMinistryActiveView: (
-    view: 'home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao'
+    view: 'home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes'
   ) => void;
   ministryMemberSearch: string;
   setMinistryMemberSearch: (query: string) => void;
@@ -203,22 +204,47 @@ function authenticateLocally(
   role: 'admin' | 'agency' | 'partner' | 'construtora' | undefined,
   agencies: Agency[],
   consultants: Consultant[],
-  partners: PartnerProfile[]
+  partners: PartnerProfile[],
+  ministryMembers: MinistryMember[] = []
 ): UserSession {
   const cleanUser = username.trim();
   const cleanPass = password.trim();
   const lowerUser = cleanUser.toLowerCase();
 
-  // 1. Administrador: Usuário: Qhall | Senha: @dmin
+  // 1. Administrador Master: Usuário: Qhall | Senha: @dmin
   if (lowerUser === 'qhall' || (role === 'admin' && lowerUser === 'qhall')) {
     if (cleanPass !== '@dmin') {
       throw new Error('Senha incorreta para o usuário Qhall. Senha correta: @dmin');
     }
     return {
       role: 'admin',
+      ministryRole: 'admin',
       id: 'admin_qhall',
       name: 'Administrador QHall',
       email: 'admin@qhall.com.br',
+    };
+  }
+
+  // 1.5. Integrantes do Ministério de Louvor (Administrador, Avaliador ou Integrante)
+  const ministryMember = ministryMembers.find(
+    (m) =>
+      (m.username && m.username.trim().toLowerCase() === lowerUser) ||
+      (m.name && m.name.trim().toLowerCase() === lowerUser) ||
+      (m.id && m.id.toLowerCase() === lowerUser)
+  );
+
+  if (ministryMember && ministryMember.password) {
+    if (cleanPass !== ministryMember.password.trim()) {
+      throw new Error('Senha incorreta para o usuário informado.');
+    }
+    const assignedRole = ministryMember.accessRole || 'member';
+    return {
+      role: 'admin',
+      ministryRole: assignedRole,
+      memberId: ministryMember.id,
+      id: ministryMember.id,
+      name: ministryMember.name,
+      email: ministryMember.username || ministryMember.name,
     };
   }
 
@@ -401,9 +427,9 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Active sub-view inside Partner perspective ('schedule' | 'dashboard')
   const [partnerActiveView, setPartnerActiveView] = useState<'schedule' | 'dashboard'>('schedule');
 
-  // Active sub-view for Ministry management ('home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao')
+  // Active sub-view for Ministry management ('home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes')
   const [ministryActiveView, setMinistryActiveView] = useState<
-    'home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao'
+    'home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes'
   >('home');
   const [ministryMemberSearch, setMinistryMemberSearch] = useState<string>('');
   const [ministryNewMemberTrigger, setMinistryNewMemberTrigger] = useState<number>(0);
@@ -589,17 +615,20 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let latestAgencies = agencies;
     let latestConsultants = consultants;
     let latestPartners = partners;
+    let latestMinistryMembers: MinistryMember[] = [];
 
     if (db) {
       try {
-        const [agSnap, csSnap, ptSnap] = await Promise.all([
+        const [agSnap, csSnap, ptSnap, mmSnap] = await Promise.all([
           getDocs(collection(db, 'agencies')),
           getDocs(collection(db, 'consultants')),
           getDocs(collection(db, 'partners')),
+          getDocs(collection(db, 'ministry_members')),
         ]);
         latestAgencies = agSnap.docs.map((d) => d.data() as Agency);
         latestConsultants = csSnap.docs.map((d) => d.data() as Consultant);
         latestPartners = ptSnap.docs.map((d) => d.data() as PartnerProfile);
+        latestMinistryMembers = mmSnap.docs.map((d) => d.data() as MinistryMember);
         setAgencies(latestAgencies);
         setConsultants(latestConsultants);
         setPartners(latestPartners);
@@ -639,7 +668,8 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         role,
         latestAgencies,
         latestConsultants,
-        latestPartners
+        latestPartners,
+        latestMinistryMembers
       );
       login(session);
       await recordAuditActivity('user_login', 'Acessou o sistema', {

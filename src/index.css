@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+html {
+  font-size: 17px;
+}
+
 /* ============================================================================
    MONOCHROME BLACK THEME SYSTEM (DARK & LIGHT MODES)
    All blue, cyan, indigo, and blue-tinted slate tones are unified to pure black
