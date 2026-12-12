@@ -70,9 +70,9 @@ interface RealtimeContextValue {
   setConstrutoraActiveView: (
     view: 'schedule' | 'dashboard' | 'partners' | 'empreendimentos'
   ) => void;
-  ministryActiveView: 'home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes';
+  ministryActiveView: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes';
   setMinistryActiveView: (
-    view: 'home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes'
+    view: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes'
   ) => void;
   ministryMemberSearch: string;
   setMinistryMemberSearch: (query: string) => void;
@@ -427,9 +427,9 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Active sub-view inside Partner perspective ('schedule' | 'dashboard')
   const [partnerActiveView, setPartnerActiveView] = useState<'schedule' | 'dashboard'>('schedule');
 
-  // Active sub-view for Ministry management ('home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes')
+  // Active sub-view for Ministry management ('home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes')
   const [ministryActiveView, setMinistryActiveView] = useState<
-    'home' | 'pessoas' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes'
+    'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes'
   >('home');
   const [ministryMemberSearch, setMinistryMemberSearch] = useState<string>('');
   const [ministryNewMemberTrigger, setMinistryNewMemberTrigger] = useState<number>(0);

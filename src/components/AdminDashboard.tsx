@@ -204,9 +204,17 @@ function parseDateValue(val?: string): Date | null {
     const [y, m, d] = trimmed.split('-').map(Number);
     return new Date(y, m - 1, d);
   }
+  if (/^\d{4}-\d{2}$/.test(trimmed)) {
+    const [y, m] = trimmed.split('-').map(Number);
+    return new Date(y, m - 1, 1);
+  }
   if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
     const [d, m, y] = trimmed.split('/').map(Number);
     return new Date(y, m - 1, d);
+  }
+  if (/^\d{2}\/\d{4}$/.test(trimmed)) {
+    const [m, y] = trimmed.split('/').map(Number);
+    return new Date(y, m - 1, 1);
   }
   const parsed = new Date(trimmed);
   return isNaN(parsed.getTime()) ? null : parsed;
@@ -219,12 +227,9 @@ function getMinistryTenureMonths(
   const start = parseDateValue(joinedAt);
   if (!start) return null;
   const end = parseDateValue(exitDate) || new Date();
-  let totalMonths =
+  const totalMonths =
     (end.getFullYear() - start.getFullYear()) * 12 +
     (end.getMonth() - start.getMonth());
-  if (end.getDate() < start.getDate()) {
-    totalMonths -= 1;
-  }
   return totalMonths < 0 ? 0 : totalMonths;
 }
 
@@ -657,7 +662,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         )
       );
       handleResetMemberForm();
-      setActiveTab('pessoas');
+      setActiveTab(trimmedExitDate ? 'historico' : 'pessoas');
       setMemberFeedback({
         type: 'success',
         text: `Cadastro de "${record.name}" salvo com sucesso!`,
@@ -715,7 +720,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       }
       setConfirmDeleteMemberId(null);
       handleResetMemberForm();
-      setActiveTab('pessoas');
+      setActiveTab(member.exitDate ? 'historico' : 'pessoas');
       setMemberFeedback({
         type: 'success',
         text: `Cadastro de "${member.name}" excluído com sucesso.`,
@@ -1350,7 +1355,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           [targetMember.id]: 'avaliacoes',
         }));
         setEvaluatingMemberId(null);
-        setActiveTab('pessoas');
+        setActiveTab(targetMember.exitDate ? 'historico' : 'pessoas');
         setMemberFeedback({
           type: 'success',
           text: `Avaliação vocal de "${targetMember.name}" salva com sucesso!`,
@@ -1428,7 +1433,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         ...prev,
         [targetMember.id]: 'avaliacoes',
       }));
-      setActiveTab('pessoas');
+      setActiveTab(targetMember.exitDate ? 'historico' : 'pessoas');
       setMemberFeedback({
         type: 'success',
         text: `Avaliação vocal de "${targetMember.name}" excluída com sucesso.`,
@@ -2302,24 +2307,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               })}
             </div>
           )}
+        </div>
+      )}
 
-          {/* Lista de Histórico de Membros (membros com data de saída informada) */}
-          {filteredHistoryMembers.length > 0 && (
-            <div className="space-y-4 pt-4">
-              <div className="flex items-center gap-3">
-                <History className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
-                <div>
-                  <h3 className="text-lg sm:text-xl font-extrabold text-white">
-                    Histórico de Membros
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Integrantes com data de saída registrada no Ministério de Louvor
-                  </p>
-                </div>
+      {/* ==========================================================================
+          ABA 1B (VIA ÍCONE HISTÓRICO EM PESSOAS): HISTÓRICO DE INTEGRANTES
+          ========================================================================== */}
+      {activeTab === 'historico' && (
+        <div className="space-y-6">
+          {/* Alerta de Feedback após salvar ou excluir */}
+          {memberFeedback && (
+            <div
+              className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
+                memberFeedback.type === 'success'
+                  ? 'bg-cyan-500/10 border-cyan-500/35 text-cyan-300'
+                  : 'bg-rose-500/10 border-rose-500/35 text-rose-300'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{memberFeedback.text}</span>
+            </div>
+          )}
+
+          {/* Cabeçalho Histórico direto no fundo da página */}
+          <div className="flex items-center gap-3 pt-1">
+            <History className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
+            <div>
+              <h3 className="text-lg sm:text-xl font-extrabold text-white">
+                Histórico de Integrantes
+              </h3>
+              <p className="text-xs text-slate-400">
+                Integrantes que não fazem mais parte do Ministério de Louvor
+              </p>
+            </div>
+          </div>
+
+          {filteredHistoryMembers.length === 0 ? (
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-4 shadow-lg">
+              <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center mx-auto">
+                <History className="w-6 h-6 text-cyan-400" />
               </div>
-
-              <div className="grid grid-cols-1 gap-2 items-start">
-                {filteredHistoryMembers.map((member) => {
+              <div className="space-y-1">
+                <p className="text-sm sm:text-base font-bold text-white">
+                  {members.filter((m) => Boolean(m.exitDate)).length === 0
+                    ? 'Nenhum integrante no histórico ainda'
+                    : 'Nenhum integrante encontrado no histórico'}
+                </p>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  {members.filter((m) => Boolean(m.exitDate)).length === 0
+                    ? 'Quando a data de saída for informada no cadastro de um integrante, o card dele passará a aparecer aqui.'
+                    : 'Tente outro termo de pesquisa.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('pessoas')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4 text-cyan-400" />
+                <span>Voltar para Pessoas</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 items-start">
+              {filteredHistoryMembers.map((member) => {
                   const isExpanded = Boolean(expandedMemberIds[member.id]);
                   const roleBadges = getSortedRoleBadges(member.roles);
                   const memberEval = getMemberVocalEvaluation(member);
@@ -2596,7 +2647,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     </div>
                   );
                 })}
-              </div>
             </div>
           )}
         </div>
@@ -2855,11 +2905,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('pessoas')}
+                  onClick={() => {
+                    const editingMember = editingMemberId
+                      ? members.find((m) => m.id === editingMemberId)
+                      : undefined;
+                    setActiveTab(editingMember?.exitDate ? 'historico' : 'pessoas');
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-                  Voltar para Pessoas
+                  Voltar
                 </button>
 
                 <button
@@ -2955,7 +3010,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                         [selectedMember.id]: 'avaliacoes',
                       }));
                     }
-                    setActiveTab('pessoas');
+                    setActiveTab(selectedMember?.exitDate ? 'historico' : 'pessoas');
                   }}
                   title="Voltar"
                   aria-label="Voltar"

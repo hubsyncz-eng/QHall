@@ -17,6 +17,7 @@ import {
   UserPlus,
   Search,
   X,
+  History,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -101,7 +102,9 @@ export const Header: React.FC<HeaderProps> = () => {
 
   const isPessoasTab =
     isMasterView &&
-    (ministryActiveView === 'pessoas' || ministryActiveView === 'incluir_cadastro');
+    (ministryActiveView === 'pessoas' ||
+      ministryActiveView === 'historico' ||
+      ministryActiveView === 'incluir_cadastro');
 
   useEffect(() => {
     if (!isPessoasTab) {
@@ -450,6 +453,7 @@ export const Header: React.FC<HeaderProps> = () => {
                       }}
                       className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                         ministryActiveView === 'pessoas' ||
+                        ministryActiveView === 'historico' ||
                         ministryActiveView === 'incluir_cadastro'
                           ? 'bg-cyan-500/20 text-cyan-300'
                           : 'text-slate-200 hover:bg-slate-800 hover:text-white'
@@ -559,7 +563,7 @@ export const Header: React.FC<HeaderProps> = () => {
           <div className="flex items-center gap-2 sm:gap-2.5">
             {isPessoasTab && (
               <div className="flex items-center gap-2">
-                {/* Ícone de Pessoas (lista todos integrantes) */}
+                {/* Ícone de Pessoas (lista integrantes ativos) */}
                 <button
                   type="button"
                   onClick={() => setMinistryActiveView('pessoas')}
@@ -572,6 +576,21 @@ export const Header: React.FC<HeaderProps> = () => {
                   }`}
                 >
                   <Users className="w-4 h-4 sm:w-5 sm:h-5" />
+                </button>
+
+                {/* Ícone de Histórico (integrantes que não fazem mais parte) */}
+                <button
+                  type="button"
+                  onClick={() => setMinistryActiveView('historico')}
+                  title="Histórico de integrantes"
+                  aria-label="Histórico de integrantes"
+                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    ministryActiveView === 'historico'
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <History className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
 
                 {/* Ícone de Cadastrar Pessoa (exclusivo para Administrador) */}
@@ -598,7 +617,7 @@ export const Header: React.FC<HeaderProps> = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    if (ministryActiveView !== 'pessoas') {
+                    if (ministryActiveView === 'incluir_cadastro') {
                       setMinistryActiveView('pessoas');
                     }
                     setIsHeaderSearchOpen((prev) => !prev);
@@ -650,12 +669,16 @@ export const Header: React.FC<HeaderProps> = () => {
                 type="text"
                 value={ministryMemberSearch}
                 onChange={(e) => {
-                  if (ministryActiveView !== 'pessoas') {
+                  if (ministryActiveView === 'incluir_cadastro') {
                     setMinistryActiveView('pessoas');
                   }
                   setMinistryMemberSearch(e.target.value);
                 }}
-                placeholder="Buscar integrante pelo nome..."
+                placeholder={
+                  ministryActiveView === 'historico'
+                    ? 'Buscar no histórico pelo nome...'
+                    : 'Buscar integrante pelo nome...'
+                }
                 className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 transition-colors"
               />
               <button
