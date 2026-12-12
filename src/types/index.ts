@@ -214,11 +214,12 @@ export interface AppStatePayload {
 }
 
 export type VocalClassification =
-  | 'Soprano'
-  | 'Contralto'
-  | 'Tenor'
-  | 'Barítono'
   | 'Baixo'
+  | 'Barítono'
+  | 'Tenor'
+  | 'Contralto'
+  | 'Mezzo-Soprano'
+  | 'Soprano'
   | 'Não definida';
 
 export interface VocalEvaluation {

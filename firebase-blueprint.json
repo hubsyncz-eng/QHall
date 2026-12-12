@@ -152,7 +152,7 @@
         "name": { "type": "string", "maxLength": 200 },
         "classification": {
           "type": "string",
-          "enum": ["Soprano", "Contralto", "Tenor", "Barítono", "Baixo", "Não definida"]
+          "enum": ["Baixo", "Barítono", "Tenor", "Contralto", "Mezzo-Soprano", "Soprano", "Não definida"]
         },
         "scores": { "type": "object" },
         "notes": { "type": "object" },

@@ -20,7 +20,6 @@ import {
   Mic2,
   Save,
   RotateCcw,
-  Printer,
   CheckCircle2,
   Trash2,
   Edit3,
@@ -40,7 +39,6 @@ import {
   Drum,
   Piano,
   History,
-  X,
   Settings,
   Shield,
   Key,
@@ -48,6 +46,9 @@ import {
   User,
   Eye,
   EyeOff,
+  Clock,
+  TrendingUp,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   ViolaoIcon,
@@ -65,12 +66,12 @@ interface AdminDashboardProps {
 }
 
 const VOCAL_CLASSIFICATIONS: VocalClassification[] = [
-  'Soprano',
-  'Contralto',
-  'Tenor',
-  'Barítono',
   'Baixo',
-  'Não definida',
+  'Barítono',
+  'Tenor',
+  'Contralto',
+  'Mezzo-Soprano',
+  'Soprano',
 ];
 
 const EVALUATION_SCALE = [
@@ -211,7 +212,10 @@ function parseDateValue(val?: string): Date | null {
   return isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function formatMinistryTenure(joinedAt?: string, exitDate?: string): string | null {
+function getMinistryTenureMonths(
+  joinedAt?: string,
+  exitDate?: string
+): number | null {
   const start = parseDateValue(joinedAt);
   if (!start) return null;
   const end = parseDateValue(exitDate) || new Date();
@@ -221,12 +225,16 @@ function formatMinistryTenure(joinedAt?: string, exitDate?: string): string | nu
   if (end.getDate() < start.getDate()) {
     totalMonths -= 1;
   }
-  if (totalMonths < 0) totalMonths = 0;
-  if (totalMonths === 0) {
+  return totalMonths < 0 ? 0 : totalMonths;
+}
+
+function formatMonthsDuration(monthsValue: number): string {
+  const roundedMonths = Math.round(monthsValue);
+  if (roundedMonths <= 0) {
     return '< 1 mês';
   }
-  const years = Math.floor(totalMonths / 12);
-  const months = totalMonths % 12;
+  const years = Math.floor(roundedMonths / 12);
+  const months = roundedMonths % 12;
   if (years > 0 && months > 0) {
     return `${years} ${years === 1 ? 'ano' : 'anos'} e ${months} ${months === 1 ? 'mês' : 'meses'}`;
   }
@@ -234,6 +242,12 @@ function formatMinistryTenure(joinedAt?: string, exitDate?: string): string | nu
     return `${years} ${years === 1 ? 'ano' : 'anos'}`;
   }
   return `${months} ${months === 1 ? 'mês' : 'meses'}`;
+}
+
+function formatMinistryTenure(joinedAt?: string, exitDate?: string): string | null {
+  const totalMonths = getMinistryTenureMonths(joinedAt, exitDate);
+  if (totalMonths === null) return null;
+  return formatMonthsDuration(totalMonths);
 }
 
 function buildUsernameBase(fullName: string): string {
@@ -312,8 +326,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   const [memberCardActiveTab, setMemberCardActiveTab] = useState<
     Record<string, 'dados' | 'avaliacoes'>
   >({});
-  const [exitDateMemberId, setExitDateMemberId] = useState<string | null>(null);
-  const [exitDateInput, setExitDateInput] = useState<string>('');
+  const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(
+    null
+  );
 
   // --- ABA AVALIAÇÃO VOCAL STATE ---
   const [evaluatingMemberId, setEvaluatingMemberId] = useState<string | null>(null);
@@ -329,6 +344,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [showCriteriaValidationError, setShowCriteriaValidationError] =
+    useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmDeleteMemberEvalId, setConfirmDeleteMemberEvalId] = useState<
     string | null
@@ -608,6 +625,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       };
 
       await persistToFirestore('ministry_members', id, record);
+      const linkedEval = savedEvaluations.find(
+        (ev) =>
+          (ev.memberId && ev.memberId === id) ||
+          ev.name.trim().toLowerCase() === record.name.trim().toLowerCase()
+      );
+      if (linkedEval && linkedEval.classification !== memberVocalClassification) {
+        const updatedLinkedEval: VocalEvaluation = {
+          ...linkedEval,
+          memberId: id,
+          name: record.name,
+          classification: memberVocalClassification,
+          updatedAt: nowIso,
+        };
+        await persistToFirestore(
+          'vocal_evaluations',
+          linkedEval.id,
+          updatedLinkedEval
+        );
+        setSavedEvaluations((prev) =>
+          prev.map((ev) =>
+            ev.id === linkedEval.id ? updatedLinkedEval : ev
+          )
+        );
+      }
       setMembers((prev) =>
         [record, ...prev.filter((item) => item.id !== id)].sort((a, b) =>
           (a.name || '').localeCompare(b.name || '', 'pt-BR', {
@@ -647,44 +688,44 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   };
 
   const toggleExpandMember = (id: string) => {
-    setExpandedMemberIds((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
+    setExpandedMemberIds((prev) => (prev[id] ? {} : { [id]: true }));
   };
 
-  const handleOpenExitDatePrompt = (member: MinistryMember) => {
-    if (exitDateMemberId === member.id) {
-      setExitDateMemberId(null);
+  const handleDeleteMember = async (member: MinistryMember) => {
+    if (confirmDeleteMemberId !== member.id) {
+      setConfirmDeleteMemberId(member.id);
       return;
     }
-    const todayIso = new Date().toISOString().slice(0, 10);
-    setExitDateMemberId(member.id);
-    setExitDateInput(member.exitDate || todayIso);
-  };
 
-  const handleConfirmMemberExit = async (member: MinistryMember) => {
-    const trimmedExit = exitDateInput.trim();
-    const nowIso = new Date().toISOString();
-    const { exitDate: _removedExit, ...restMember } = member;
-    const updatedRecord: MinistryMember = {
-      ...restMember,
-      ...(trimmedExit ? { exitDate: trimmedExit } : {}),
-      updatedAt: nowIso,
-    };
+    try {
+      await removeFromFirestore('ministry_members', member.id);
+      const linkedEvals = savedEvaluations.filter(
+        (ev) =>
+          (ev.memberId && ev.memberId === member.id) ||
+          ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+      );
+      for (const ev of linkedEvals) {
+        await removeFromFirestore('vocal_evaluations', ev.id);
+      }
 
-    await persistToFirestore('ministry_members', member.id, updatedRecord);
-    setMembers((prev) =>
-      prev.map((item) => (item.id === member.id ? updatedRecord : item))
-    );
-    setExitDateMemberId(null);
-    setExitDateInput('');
-    setMemberFeedback({
-      type: 'success',
-      text: trimmedExit
-        ? `Data de saída de "${member.name}" salva e registrada no Histórico de Membros.`
-        : `Data de saída removida — "${member.name}" retornou para Pessoas Cadastradas.`,
-    });
+      setMembers((prev) => prev.filter((item) => item.id !== member.id));
+      if (linkedEvals.length > 0) {
+        const linkedIds = new Set(linkedEvals.map((e) => e.id));
+        setSavedEvaluations((prev) => prev.filter((ev) => !linkedIds.has(ev.id)));
+      }
+      setConfirmDeleteMemberId(null);
+      handleResetMemberForm();
+      setActiveTab('pessoas');
+      setMemberFeedback({
+        type: 'success',
+        text: `Cadastro de "${member.name}" excluído com sucesso.`,
+      });
+    } catch {
+      setMemberFeedback({
+        type: 'error',
+        text: 'Não foi possível excluir o cadastro. Tente novamente.',
+      });
+    }
   };
 
   const renderRoleIcon = (role: string, className = 'w-4 h-4') => {
@@ -813,21 +854,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     memberEval: MemberVocalEvaluationData | null
   ): boolean => {
     const hasFilledCriteria = (
-      scoresMap?: Record<number, number | null>,
-      avgScore?: number | null
+      scoresMap?: Record<number, number | null>
     ): boolean => {
-      if (scoresMap) {
-        const hasScoredCriterion = Object.values(scoresMap).some(
-          (v) => typeof v === 'number' && v >= 1 && v <= 5
-        );
-        if (hasScoredCriterion) return true;
-      }
-      return (
-        typeof avgScore === 'number' && !Number.isNaN(avgScore) && avgScore > 0
-      );
+      if (!scoresMap) return false;
+      return VOCAL_CRITERIA.every((c) => {
+        const v = scoresMap[c.id];
+        return typeof v === 'number' && v >= 1 && v <= 5;
+      });
     };
 
-    if (hasFilledCriteria(memberEval?.scores, memberEval?.averageScore)) {
+    if (hasFilledCriteria(memberEval?.scores)) {
       return true;
     }
 
@@ -837,13 +873,109 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           (ev.memberId && ev.memberId === member.id) ||
           ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
       );
-      if (matched && hasFilledCriteria(matched.scores, matched.averageScore)) {
+      if (matched && hasFilledCriteria(matched.scores)) {
         return true;
       }
     }
 
     return false;
   };
+
+  const dashboardStats = useMemo(() => {
+    const activeMembers = members.filter((m) => !m.exitDate);
+    const historyCount = members.length - activeMembers.length;
+
+    const tenureMonthsList = activeMembers
+      .map((m) => getMinistryTenureMonths(m.joinedAt))
+      .filter((val): val is number => val !== null)
+      .sort((a, b) => a - b);
+
+    const averageTenureMonths =
+      tenureMonthsList.length > 0
+        ? tenureMonthsList.reduce((acc, n) => acc + n, 0) /
+          tenureMonthsList.length
+        : null;
+
+    let medianTenureMonths: number | null = null;
+    if (tenureMonthsList.length > 0) {
+      const mid = Math.floor(tenureMonthsList.length / 2);
+      medianTenureMonths =
+        tenureMonthsList.length % 2 === 1
+          ? tenureMonthsList[mid]
+          : (tenureMonthsList[mid - 1] + tenureMonthsList[mid]) / 2;
+    }
+
+    const minTenureMonths =
+      tenureMonthsList.length > 0 ? tenureMonthsList[0] : null;
+    const maxTenureMonths =
+      tenureMonthsList.length > 0
+        ? tenureMonthsList[tenureMonthsList.length - 1]
+        : null;
+
+    const calcPositionPercent = (val: number | null): number => {
+      if (
+        val === null ||
+        minTenureMonths === null ||
+        maxTenureMonths === null
+      ) {
+        return 0;
+      }
+      if (maxTenureMonths === minTenureMonths) {
+        return val > 0 ? 100 : 50;
+      }
+      const ratio =
+        ((val - minTenureMonths) / (maxTenureMonths - minTenureMonths)) * 100;
+      return Math.min(100, Math.max(8, Math.round(ratio)));
+    };
+
+    const evaluatedVocalCount = activeMembers.filter((member) => {
+      const memberEval = getMemberVocalEvaluation(member);
+      return hasCompletedVocalEvaluation(member, memberEval);
+    }).length;
+
+    const evaluatedVocalPercent =
+      activeMembers.length > 0
+        ? Math.round((evaluatedVocalCount / activeMembers.length) * 100)
+        : 0;
+
+    const pendingVocalCount = Math.max(
+      0,
+      activeMembers.length - evaluatedVocalCount
+    );
+
+    const activeSharePercent =
+      members.length > 0
+        ? Math.round((activeMembers.length / members.length) * 100)
+        : 0;
+
+    return {
+      activeCount: activeMembers.length,
+      historyCount,
+      activeSharePercent,
+      tenureSampleCount: tenureMonthsList.length,
+      averageTenureLabel:
+        averageTenureMonths !== null
+          ? formatMonthsDuration(averageTenureMonths)
+          : null,
+      medianTenureLabel:
+        medianTenureMonths !== null
+          ? formatMonthsDuration(medianTenureMonths)
+          : null,
+      minTenureLabel:
+        minTenureMonths !== null
+          ? formatMonthsDuration(minTenureMonths)
+          : null,
+      maxTenureLabel:
+        maxTenureMonths !== null
+          ? formatMonthsDuration(maxTenureMonths)
+          : null,
+      averagePositionPercent: calcPositionPercent(averageTenureMonths),
+      medianPositionPercent: calcPositionPercent(medianTenureMonths),
+      evaluatedVocalCount,
+      pendingVocalCount,
+      evaluatedVocalPercent,
+    };
+  }, [members, savedEvaluations]);
 
   const handleOpenMemberVocalEvaluation = (member: MinistryMember) => {
     setEvaluatingMemberId(member.id);
@@ -884,6 +1016,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     }
 
     setFeedbackMsg(null);
+    setShowCriteriaValidationError(false);
     setActiveTab('avaliacao');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -939,136 +1072,170 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     });
   };
 
-  const renderMemberSavedVocalEvaluation = (member: MinistryMember) => {
+  const renderMemberSavedVocalEvaluation = (
+    member: MinistryMember,
+    showClassificationBar = true
+  ) => {
     const memberEval = getMemberVocalEvaluation(member);
-    if (!memberEval) {
-      return (
-        <div className="space-y-1.5 pt-1">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-            <Mic2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span>Avaliação Vocal:</span>
-          </div>
-          <p className="text-xs text-slate-500">
-            Nenhuma avaliação vocal registrada no cadastro
-          </p>
-        </div>
-      );
-    }
+    const hasCompletedEval = hasCompletedVocalEvaluation(member, memberEval);
+    const vocalClassification =
+      memberEval?.classification &&
+      memberEval.classification !== 'Não definida'
+        ? memberEval.classification
+        : null;
 
     const evalRounded =
-      memberEval.averageScore !== null ? Math.round(memberEval.averageScore) : null;
+      memberEval && memberEval.averageScore !== null
+        ? Math.round(memberEval.averageScore)
+        : null;
     const evalScaleLabel =
       evalRounded !== null
         ? EVALUATION_SCALE.find((s) => s.score === evalRounded)?.label || ''
         : '';
-    const scoredCriteria = VOCAL_CRITERIA.filter(
-      (c) =>
-        (typeof memberEval.scores?.[c.id] === 'number' &&
-          (memberEval.scores?.[c.id] as number) >= 1) ||
-        Boolean(memberEval.notes?.[c.id]?.trim())
-    );
+    const scoredCriteria = memberEval
+      ? VOCAL_CRITERIA.filter(
+          (c) =>
+            (typeof memberEval.scores?.[c.id] === 'number' &&
+              (memberEval.scores?.[c.id] as number) >= 1) ||
+            Boolean(memberEval.notes?.[c.id]?.trim())
+        )
+      : [];
     const isConfirmingMemberEvalDelete =
       confirmDeleteMemberEvalId === member.id;
 
     return (
-      <div className="space-y-2 pt-1">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-            <Mic2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span>Avaliação Vocal Salva no Cadastro:</span>
-          </div>
-          {memberEval.evaluatedAt && (
-            <span className="text-[11px] text-slate-500">
-              Atualizada em{' '}
-              {new Date(memberEval.evaluatedAt).toLocaleDateString('pt-BR')}
-            </span>
-          )}
-        </div>
-
-        <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-semibold">
-                <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Classificação: {memberEval.classification}</span>
-              </span>
-
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-semibold">
-                <Star className="w-3.5 h-3.5 text-cyan-400" />
-                <span>
-                  Média:{' '}
-                  {memberEval.averageScore !== null
-                    ? memberEval.averageScore.toFixed(1)
-                    : '—'}
-                  {evalScaleLabel ? ` (${evalScaleLabel})` : ''}
-                </span>
-              </span>
+      <div className="space-y-3 pt-1">
+        {/* 1. Linha da Classificação vocal no topo */}
+        {showClassificationBar && (
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
+              <UserCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>Classificação vocal:</span>
             </div>
-
-            <div className="flex items-center gap-1.5">
-              {canEvaluateVocal && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenMemberVocalEvaluation(member)}
-                  title="Editar Avaliação Vocal"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  <Edit3 className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Editar</span>
-                </button>
-              )}
-
-              {isMinistryAdmin && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteMemberVocalEvaluation(member)}
-                  onBlur={() => setConfirmDeleteMemberEvalId(null)}
-                  title="Excluir Avaliação Vocal"
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    isConfirmingMemberEvalDelete
-                      ? 'bg-rose-600 text-white'
-                      : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                  }`}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>
-                    {isConfirmingMemberEvalDelete
-                      ? 'Confirmar Exclusão'
-                      : 'Excluir Avaliação'}
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {scoredCriteria.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
-              {scoredCriteria.map((c) => {
-                const sc = memberEval.scores?.[c.id];
-                const nt = memberEval.notes?.[c.id]?.trim();
+            <div className="min-w-0 w-full flex flex-nowrap items-center gap-[2.5px] sm:gap-[3px]">
+              {VOCAL_CLASSIFICATIONS.map((item) => {
+                const isEnabled =
+                  Boolean(vocalClassification) &&
+                  (vocalClassification as string).toLowerCase() ===
+                    item.toLowerCase();
                 return (
-                  <div
-                    key={c.id}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800/90 text-xs flex flex-col gap-0.5"
+                  <span
+                    key={item}
+                    title={isEnabled ? `${item} (selecionada)` : item}
+                    className={`flex-auto min-w-0 inline-flex items-center justify-center h-[18px] px-[2px] sm:px-[3px] rounded-[4px] border text-[8px] sm:text-[9px] font-semibold tracking-tight leading-none whitespace-nowrap transition-colors ${
+                      isEnabled
+                        ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
+                        : 'bg-slate-800/40 border-slate-800 text-slate-400 opacity-45'
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-slate-300 font-medium truncate">
-                        {c.title}
-                      </span>
-                      {typeof sc === 'number' && (
-                        <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-bold shrink-0">
-                          Nota {sc}
-                        </span>
-                      )}
-                    </div>
-                    {nt && (
-                      <p className="text-[11px] text-slate-400 leading-snug">
-                        {nt}
-                      </p>
-                    )}
-                  </div>
+                    <span className="truncate">{item}</span>
+                  </span>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {/* 2. Embaixo: Avaliação Vocal à esquerda e botão Avaliar à direita */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
+              <Mic2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>Avaliação Vocal:</span>
+            </div>
+            {canEvaluateVocal && (
+              <button
+                type="button"
+                onClick={() => handleOpenMemberVocalEvaluation(member)}
+                title="Avaliar"
+                aria-label="Avaliar"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              >
+                <Mic2 className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Avaliar</span>
+              </button>
+            )}
+          </div>
+
+          {!hasCompletedEval || !memberEval ? (
+            <p className="text-xs text-slate-500">
+              Nenhuma avaliação vocal registrada no cadastro
+            </p>
+          ) : (
+            <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-semibold">
+                    <Star className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>
+                      Média:{' '}
+                      {memberEval.averageScore !== null
+                        ? memberEval.averageScore.toFixed(1)
+                        : '—'}
+                      {evalScaleLabel ? ` (${evalScaleLabel})` : ''}
+                    </span>
+                  </span>
+
+                  {memberEval.evaluatedAt && (
+                    <span className="text-[11px] text-slate-500">
+                      Atualizada em{' '}
+                      {new Date(memberEval.evaluatedAt).toLocaleDateString('pt-BR')}
+                    </span>
+                  )}
+                </div>
+
+                {isMinistryAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteMemberVocalEvaluation(member)}
+                    onBlur={() => setConfirmDeleteMemberEvalId(null)}
+                    title="Excluir Avaliação Vocal"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      isConfirmingMemberEvalDelete
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>
+                      {isConfirmingMemberEvalDelete
+                        ? 'Confirmar Exclusão'
+                        : 'Excluir Avaliação'}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {scoredCriteria.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
+                  {scoredCriteria.map((c) => {
+                    const sc = memberEval.scores?.[c.id];
+                    const nt = memberEval.notes?.[c.id]?.trim();
+                    return (
+                      <div
+                        key={c.id}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800/90 text-xs flex flex-col gap-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-300 font-medium truncate">
+                            {c.title}
+                          </span>
+                          {typeof sc === 'number' && (
+                            <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-bold shrink-0">
+                              Nota {sc}
+                            </span>
+                          )}
+                        </div>
+                        {nt && (
+                          <p className="text-[11px] text-slate-400 leading-snug">
+                            {nt}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1084,6 +1251,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     setScores(buildEmptyScores());
     setNotes(buildEmptyNotes());
     setFeedbackMsg(null);
+    setShowCriteriaValidationError(false);
   };
 
   const handleSaveEvaluation = async (e: React.FormEvent) => {
@@ -1093,9 +1261,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         type: 'error',
         text: 'Por favor, selecione uma pessoa cadastrada na seção 1. Identificação.',
       });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
+    const missingCriteria = VOCAL_CRITERIA.filter((c) => {
+      const score = scores[c.id];
+      return typeof score !== 'number' || score < 1 || score > 5;
+    });
+
+    if (missingCriteria.length > 0) {
+      setShowCriteriaValidationError(true);
+      setFeedbackMsg({
+        type: 'error',
+        text:
+          missingCriteria.length === 1
+            ? `Preencha todos os critérios antes de salvar. Falta atribuir nota em: ${missingCriteria[0].title}.`
+            : `Preencha todos os ${VOCAL_CRITERIA.length} critérios antes de salvar (${missingCriteria.length} pendentes). A classificação vocal é opcional.`,
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    setShowCriteriaValidationError(false);
     setIsSaving(true);
     setFeedbackMsg(null);
 
@@ -1155,11 +1343,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         );
       }
 
-      if (evaluatingMemberId && targetMember) {
-        setExpandedMemberIds((prev) => ({
-          ...prev,
-          [targetMember.id]: true,
-        }));
+      if (targetMember) {
+        setExpandedMemberIds({ [targetMember.id]: true });
         setMemberCardActiveTab((prev) => ({
           ...prev,
           [targetMember.id]: 'avaliacoes',
@@ -1168,14 +1353,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         setActiveTab('pessoas');
         setMemberFeedback({
           type: 'success',
-          text: `Avaliação vocal de "${targetMember.name}" salva dentro do cadastro com sucesso!`,
+          text: `Avaliação vocal de "${targetMember.name}" salva com sucesso!`,
         });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         setFeedbackMsg({
           type: 'success',
-          text: targetMember
-            ? `Avaliação vocal de "${record.name}" salva na ficha e dentro do cadastro da pessoa!`
-            : `Ficha de Avaliação de "${record.name}" salva com sucesso!`,
+          text: `Ficha de Avaliação de "${record.name}" salva com sucesso!`,
         });
       }
     } catch {
@@ -1201,6 +1385,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     setScores({ ...buildEmptyScores(), ...(ev.scores || {}) });
     setNotes({ ...buildEmptyNotes(), ...(ev.notes || {}) });
     setFeedbackMsg(null);
+    setShowCriteriaValidationError(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1237,10 +1422,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       handleResetForm();
     }
     setConfirmDeleteId(null);
-    setFeedbackMsg({
-      type: 'success',
-      text: 'Avaliação vocal excluída com sucesso.',
-    });
+    if (targetMember) {
+      setExpandedMemberIds({ [targetMember.id]: true });
+      setMemberCardActiveTab((prev) => ({
+        ...prev,
+        [targetMember.id]: 'avaliacoes',
+      }));
+      setActiveTab('pessoas');
+      setMemberFeedback({
+        type: 'success',
+        text: `Avaliação vocal de "${targetMember.name}" excluída com sucesso.`,
+      });
+    } else {
+      setFeedbackMsg({
+        type: 'success',
+        text: 'Avaliação vocal excluída com sucesso.',
+      });
+    }
   };
 
   // --- HANDLERS: ABA CONFIGURAÇÕES (PERFIS DE ACESSO, USUÁRIOS E SENHAS) ---
@@ -1509,19 +1707,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   return (
     <div className="space-y-6">
       {/* Cabeçalho específico por Aba (fonte mais suave, sem negrito e tamanho reduzido) */}
-      {(activeTab === 'home' ||
-        activeTab === 'avaliacao' ||
-        activeTab === 'configuracoes') && (
+      {(activeTab === 'home' || activeTab === 'configuracoes') && (
         <div className="pt-1">
           {activeTab === 'home' && (
             <p className="text-sm sm:text-base font-normal text-slate-300 leading-relaxed">
               Liderança e gestão de Ministério de Louvor: cuidando de pessoas, estruturando processos e impulsionando o crescimento espiritual e técnico da equipe.
-            </p>
-          )}
-
-          {activeTab === 'avaliacao' && (
-            <p className="text-sm sm:text-base font-normal text-slate-300 leading-relaxed">
-              Avaliação técnica e musical dos vocalistas: acompanhamento individual de afinação, ritmo, harmonia, projeção e evolução vocal no ministério.
             </p>
           )}
 
@@ -1534,15 +1724,240 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       )}
 
       {/* ==========================================================================
-          PÁGINA INICIAL: TÍTULO E BOTÃO PESSOAS COM TEXTO AO LADO
+          DASHBOARD: CARDS DE INDICADORES LADO A LADO E ATALHO DE PESSOAS
           ========================================================================== */}
       {activeTab === 'home' && (
-        <div className="pt-1">
+        <div className="space-y-5 pt-1">
+          {/* Grid de 4 cards independentes lado a lado */}
+          <section
+            aria-label="Indicadores do Ministério"
+            className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
+          >
+            {/* Card 1: Quantidade de membros */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('pessoas')}
+              className="qhall-kpi-card group relative overflow-hidden text-left rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70"
+            >
+              <div
+                aria-hidden="true"
+                className="qhall-kpi-top-line pointer-events-none absolute inset-x-6 top-0 h-px opacity-75 group-hover:opacity-100 transition-opacity duration-200"
+              />
+              <div
+                aria-hidden="true"
+                className="qhall-kpi-glow pointer-events-none absolute -top-10 -right-10 w-32 h-32 rounded-full blur-xl opacity-75 group-hover:opacity-100 transition-opacity duration-300"
+              />
+
+              <div className="relative flex items-center justify-between gap-2">
+                <span className="qhall-kpi-label text-xs font-semibold">
+                  Membros ativos
+                </span>
+                <ArrowUpRight className="qhall-kpi-icon w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
+              </div>
+
+              <div className="relative">
+                <div className="qhall-kpi-value text-3xl sm:text-4xl font-extrabold tabular-nums tracking-tight leading-none">
+                  {dashboardStats.activeCount}
+                </div>
+              </div>
+
+              <div className="relative space-y-2">
+                <div className="qhall-kpi-track w-full h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className="qhall-kpi-fill h-full rounded-full transition-all duration-500"
+                    style={{ width: `${dashboardStats.activeSharePercent}%` }}
+                  />
+                </div>
+                <p className="qhall-kpi-sub text-[11px] sm:text-xs leading-snug truncate">
+                  {dashboardStats.historyCount > 0 ? (
+                    <>
+                      <span>Ativos</span>
+                      <span className="mx-1 opacity-60" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="tabular-nums">
+                        {dashboardStats.historyCount} no histórico
+                      </span>
+                    </>
+                  ) : (
+                    <span>Equipe ativa cadastrada</span>
+                  )}
+                </p>
+              </div>
+            </button>
+
+            {/* Card 2: Média de tempo de ministério */}
+            <article className="qhall-kpi-card group relative overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5">
+              <div
+                aria-hidden="true"
+                className="qhall-kpi-top-line pointer-events-none absolute inset-x-6 top-0 h-px opacity-75 group-hover:opacity-100 transition-opacity duration-200"
+              />
+              <div
+                aria-hidden="true"
+                className="qhall-kpi-glow pointer-events-none absolute -top-10 -right-10 w-32 h-32 rounded-full blur-xl opacity-70 group-hover:opacity-100 transition-opacity duration-300"
+              />
+
+              <div className="relative flex items-center justify-between gap-2">
+                <span className="qhall-kpi-label text-xs font-semibold">
+                  Média de ministério
+                </span>
+                <Clock className="qhall-kpi-icon w-4 h-4 shrink-0" />
+              </div>
+
+              <div className="relative">
+                <div className="qhall-kpi-value text-lg sm:text-2xl font-extrabold tabular-nums tracking-tight leading-tight">
+                  {dashboardStats.averageTenureLabel ?? '—'}
+                </div>
+              </div>
+
+              <div className="relative space-y-2">
+                <div className="qhall-kpi-track relative w-full h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className="qhall-kpi-fill h-full rounded-full transition-all duration-500"
+                    style={{ width: `${dashboardStats.averagePositionPercent}%` }}
+                  />
+                </div>
+                <p className="qhall-kpi-sub text-[11px] sm:text-xs leading-snug tabular-nums truncate">
+                  {dashboardStats.tenureSampleCount > 0
+                    ? `Base: ${dashboardStats.tenureSampleCount} de ${dashboardStats.activeCount} com ingresso`
+                    : 'Sem data de ingresso'}
+                </p>
+              </div>
+            </article>
+
+            {/* Card 3: Mediana de tempo de ministério */}
+            <article className="qhall-kpi-card group relative overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5">
+              <div
+                aria-hidden="true"
+                className="qhall-kpi-top-line pointer-events-none absolute inset-x-6 top-0 h-px opacity-75 group-hover:opacity-100 transition-opacity duration-200"
+              />
+              <div
+                aria-hidden="true"
+                className="qhall-kpi-glow pointer-events-none absolute -top-10 -right-10 w-32 h-32 rounded-full blur-xl opacity-70 group-hover:opacity-100 transition-opacity duration-300"
+              />
+
+              <div className="relative flex items-center justify-between gap-2">
+                <span className="qhall-kpi-label text-xs font-semibold">
+                  Mediana de ministério
+                </span>
+                <TrendingUp className="qhall-kpi-icon w-4 h-4 shrink-0" />
+              </div>
+
+              <div className="relative">
+                <div className="qhall-kpi-value text-lg sm:text-2xl font-extrabold tabular-nums tracking-tight leading-tight">
+                  {dashboardStats.medianTenureLabel ?? '—'}
+                </div>
+              </div>
+
+              <div className="relative space-y-2">
+                <div className="qhall-kpi-track relative w-full h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className="qhall-kpi-fill h-full rounded-full transition-all duration-500"
+                    style={{ width: `${dashboardStats.medianPositionPercent}%` }}
+                  />
+                </div>
+                <p className="qhall-kpi-sub text-[11px] sm:text-xs leading-snug tabular-nums truncate">
+                  {dashboardStats.minTenureLabel && dashboardStats.maxTenureLabel ? (
+                    <>
+                      <span>Mín: {dashboardStats.minTenureLabel}</span>
+                      <span className="mx-1 opacity-60" aria-hidden="true">
+                        ·
+                      </span>
+                      <span>Máx: {dashboardStats.maxTenureLabel}</span>
+                    </>
+                  ) : (
+                    <span>Sem data de ingresso</span>
+                  )}
+                </p>
+              </div>
+            </article>
+
+            {/* Card 4: Avaliação vocal feita */}
+            <button
+              type="button"
+              onClick={() =>
+                setActiveTab(canEvaluateVocal ? 'avaliacao' : 'pessoas')
+              }
+              className="qhall-kpi-card group relative overflow-hidden text-left rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70"
+            >
+              <div
+                aria-hidden="true"
+                className="qhall-kpi-top-line pointer-events-none absolute inset-x-6 top-0 h-px opacity-75 group-hover:opacity-100 transition-opacity duration-200"
+              />
+              <div
+                aria-hidden="true"
+                className="qhall-kpi-glow pointer-events-none absolute -top-10 -right-10 w-32 h-32 rounded-full blur-xl opacity-75 group-hover:opacity-100 transition-opacity duration-300"
+              />
+
+              <div className="relative flex items-center justify-between gap-2">
+                <span className="qhall-kpi-label text-xs font-semibold">
+                  Avaliação vocal
+                </span>
+                <ArrowUpRight className="qhall-kpi-icon w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
+              </div>
+
+              <div className="relative flex items-center justify-between gap-2">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="qhall-kpi-value-accent text-3xl sm:text-4xl font-extrabold tabular-nums tracking-tight leading-none">
+                    {dashboardStats.evaluatedVocalCount}
+                  </span>
+                  <span className="qhall-kpi-sub text-xs sm:text-sm font-semibold tabular-nums">
+                    /{dashboardStats.activeCount}
+                  </span>
+                </div>
+
+                {/* Anel circular dinâmico de progresso */}
+                <div className="relative w-11 h-11 sm:w-12 sm:h-12 shrink-0 flex items-center justify-center">
+                  <svg
+                    viewBox="0 0 44 44"
+                    className="w-full h-full -rotate-90"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="22"
+                      cy="22"
+                      r="18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                      className="qhall-kpi-ring-track"
+                    />
+                    <circle
+                      cx="22"
+                      cy="22"
+                      r="18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      strokeDasharray={113.1}
+                      strokeDashoffset={
+                        113.1 - (dashboardStats.evaluatedVocalPercent / 100) * 113.1
+                      }
+                      className="qhall-kpi-ring-progress transition-all duration-500"
+                    />
+                  </svg>
+                  <span className="qhall-kpi-ring-text absolute text-[10px] font-bold tabular-nums">
+                    {dashboardStats.evaluatedVocalPercent}%
+                  </span>
+                </div>
+              </div>
+
+              <p className="qhall-kpi-sub relative text-[11px] sm:text-xs leading-snug tabular-nums truncate">
+                {dashboardStats.activeCount === 0
+                  ? 'Nenhum membro ativo'
+                  : dashboardStats.pendingVocalCount === 0
+                  ? 'Toda a equipe avaliada'
+                  : `${dashboardStats.pendingVocalCount} ${dashboardStats.pendingVocalCount === 1 ? 'pendente' : 'pendentes'} de avaliação`}
+              </p>
+            </button>
+          </section>
+
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 shadow-lg transition-all flex flex-col sm:flex-row sm:items-center gap-4">
             <button
               type="button"
               onClick={() => setActiveTab('pessoas')}
-              className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-sm sm:text-base font-extrabold shadow-md transition-all cursor-pointer shrink-0"
+              className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-sm sm:text-base font-extrabold shadow-md transition-all cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Users className="w-5 h-5" />
               <span>Pessoas</span>
@@ -1617,10 +2032,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 items-start">
+            <div className="grid grid-cols-1 gap-2 items-start">
               {filteredActiveMembers.map((member) => {
                 const isExpanded = Boolean(expandedMemberIds[member.id]);
-                const isSettingExitDate = exitDateMemberId === member.id;
                 const roleBadges = getSortedRoleBadges(member.roles);
                 const memberEval = getMemberVocalEvaluation(member);
                 const vocalClassification =
@@ -1642,7 +2056,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     key={member.id}
                     className="min-w-0 px-3 sm:px-4 pt-2.5 pb-2.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 shadow-lg transition-all flex flex-col gap-1"
                   >
-                    {/* Linha do Nome com flechinha no lado direito para expandir o card */}
+                    {/* Linha do Nome com ícone de edição (ao estender) e flechinha direto no fundo */}
                     <div
                       onClick={() => toggleExpandMember(member.id)}
                       className="flex items-center justify-between gap-2 cursor-pointer select-none min-w-0"
@@ -1650,22 +2064,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       <h4 className="font-extrabold text-white text-[16.5px] sm:text-[18px] leading-tight truncate">
                         {member.name}
                       </h4>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleExpandMember(member.id);
-                        }}
-                        title={isExpanded ? 'Recolher card' : 'Expandir card'}
-                        aria-label={isExpanded ? 'Recolher card' : 'Expandir card'}
-                        className="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 flex items-center justify-center text-cyan-400 transition-all cursor-pointer shrink-0"
-                      >
-                        {isExpanded ? (
-                          <ChevronUp className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5" />
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isExpanded && isMinistryAdmin && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleEditMember(member);
+                            }}
+                            title="Editar cadastro"
+                            aria-label="Editar cadastro"
+                            className="p-1 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
                         )}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleExpandMember(member.id);
+                          }}
+                          title={isExpanded ? 'Recolher card' : 'Expandir card'}
+                          aria-label={isExpanded ? 'Recolher card' : 'Expandir card'}
+                          className="p-1 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
+                        >
+                          {isExpanded ? (
+                            <ChevronUp className="w-4 h-4" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     {/* Linha abaixo do nome (apenas quando recolhido): todas as funções em cinza clarinho, destacando em cor apenas as habilitadas */}
@@ -1702,38 +2132,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       </div>
                     )}
 
-                    {/* Tags compactas: Tipo vocal e Avaliação aparecem apenas no card reduzido */}
-                    {((!isExpanded && (vocalClassification || hasVocalEvalDone)) ||
-                      ministryTenure) && (
-                      <div className="flex flex-wrap items-center gap-[3px] pt-0.5 min-w-0">
-                        {!isExpanded && vocalClassification && (
-                          <span
-                            title={`Classificação Vocal: ${vocalClassification}`}
-                            className="h-[17px] px-[5px] rounded-[4px] bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[9px] font-semibold inline-flex items-center justify-center leading-none whitespace-nowrap"
-                          >
-                            {vocalClassification}
-                          </span>
-                        )}
-                        {ministryTenure && (
-                          <span
-                            title={`Tempo de Ministério: ${ministryTenure}`}
-                            className="h-[17px] px-[5px] rounded-[4px] bg-slate-950 border border-slate-800 text-slate-300 text-[9px] font-semibold inline-flex items-center gap-[3px] leading-none whitespace-nowrap"
-                          >
-                            <Calendar className="w-[9px] h-[9px] text-cyan-400 shrink-0" />
-                            <span>{ministryTenure}</span>
-                          </span>
-                        )}
-                        {!isExpanded && hasVocalEvalDone && (
-                          <span
-                            title="Avaliação Vocal Realizada (critérios preenchidos)"
-                            className="h-[17px] px-[5px] rounded-[4px] bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[9px] font-semibold inline-flex items-center gap-[3px] leading-none whitespace-nowrap"
-                          >
-                            <CheckCircle2 className="w-[9px] h-[9px] text-cyan-400 shrink-0" />
-                            <span>Avaliação Vocal</span>
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    {/* Tags compactas: Tipo vocal, Tempo de Ministério e Avaliação aparecem apenas no card reduzido */}
+                    {!isExpanded &&
+                      (vocalClassification || ministryTenure || hasVocalEvalDone) && (
+                        <div className="flex flex-wrap items-center gap-[3px] pt-0.5 min-w-0">
+                          {vocalClassification && (
+                            <span
+                              title={`Classificação Vocal: ${vocalClassification}`}
+                              className="h-[17px] px-[5px] rounded-[4px] bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[9px] font-semibold inline-flex items-center justify-center leading-none whitespace-nowrap"
+                            >
+                              {vocalClassification}
+                            </span>
+                          )}
+                          {ministryTenure && (
+                            <span
+                              title={`Tempo de Ministério: ${ministryTenure}`}
+                              className="h-[17px] px-[5px] rounded-[4px] bg-slate-950 border border-slate-800 text-slate-300 text-[9px] font-semibold inline-flex items-center gap-[3px] leading-none whitespace-nowrap"
+                            >
+                              <Calendar className="w-[9px] h-[9px] text-cyan-400 shrink-0" />
+                              <span>{ministryTenure}</span>
+                            </span>
+                          )}
+                          {hasVocalEvalDone && (
+                            <span
+                              title="Avaliação Vocal Realizada (critérios preenchidos)"
+                              className="h-[17px] px-[5px] rounded-[4px] bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[9px] font-semibold inline-flex items-center gap-[3px] leading-none whitespace-nowrap"
+                            >
+                              <CheckCircle2 className="w-[9px] h-[9px] text-cyan-400 shrink-0" />
+                              <span>Avaliação Vocal</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                     {/* Card estendido: abas "Dados" e "Avaliações" abaixo do nome */}
                     {isExpanded &&
@@ -1742,8 +2172,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                           memberCardActiveTab[member.id] || 'dados';
                         return (
                           <div className="space-y-2.5 pt-1.5 animate-in fade-in">
-                            {/* Seletor de Abas do Card: Dados | Avaliações */}
-                            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+                            {/* Seletor de Abas do Card: Dados | Avaliações (linha deslizante laranja) */}
+                            <div className="relative grid grid-cols-2 border-b border-slate-800">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1752,13 +2182,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                     [member.id]: 'dados',
                                   }))
                                 }
-                                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                                className={`py-2 px-3 text-xs font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-1.5 ${
                                   cardTab === 'dados'
-                                    ? 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-300'
-                                    : 'text-slate-400 hover:text-white border border-transparent'
+                                    ? 'text-cyan-400'
+                                    : 'text-slate-400 hover:text-slate-200'
                                 }`}
                               >
-                                <Users className="w-3.5 h-3.5 text-cyan-400" />
+                                <Users className="w-3.5 h-3.5 shrink-0" />
                                 <span>Dados</span>
                               </button>
 
@@ -1770,15 +2200,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                     [member.id]: 'avaliacoes',
                                   }))
                                 }
-                                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                                className={`py-2 px-3 text-xs font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-1.5 ${
                                   cardTab === 'avaliacoes'
-                                    ? 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-300'
-                                    : 'text-slate-400 hover:text-white border border-transparent'
+                                    ? 'text-cyan-400'
+                                    : 'text-slate-400 hover:text-slate-200'
                                 }`}
                               >
-                                <Mic2 className="w-3.5 h-3.5 text-cyan-400" />
-                                <span>Avaliações</span>
+                                <Mic2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>Vocal</span>
                               </button>
+
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
+                                  cardTab === 'avaliacoes'
+                                    ? 'translate-x-full'
+                                    : 'translate-x-0'
+                                }`}
+                              />
                             </div>
 
                             {cardTab === 'dados' ? (
@@ -1855,86 +2294,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                 {renderMemberSavedVocalEvaluation(member)}
                               </div>
                             )}
-
-                        {/* Campo de Data de Saída do Ministério (aberto ao clicar no ícone de exclusão) */}
-                        {isSettingExitDate && (
-                          <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5 animate-in fade-in">
-                            <label className="block text-xs font-semibold text-slate-300">
-                              Data de saída do ministério:
-                            </label>
-                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                              <input
-                                type="date"
-                                value={exitDateInput}
-                                onChange={(e) => setExitDateInput(e.target.value)}
-                                className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-cyan-500"
-                              />
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleConfirmMemberExit(member)}
-                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Confirmar Saída</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setExitDateMemberId(null)}
-                                  title="Cancelar"
-                                  className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-colors cursor-pointer"
-                                >
-                                  <X className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Ícone de avaliação vocal ao lado do ícone de edição + ícone de exclusão */}
-                        {(canEvaluateVocal || isMinistryAdmin) && (
-                          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800/80">
-                            {canEvaluateVocal && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenMemberVocalEvaluation(member)}
-                                title="Avaliação Vocal"
-                                aria-label="Avaliação Vocal"
-                                className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
-                              >
-                                <Mic2 className="w-4 h-4 text-cyan-400" />
-                              </button>
-                            )}
-
-                            {isMinistryAdmin && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleEditMember(member)}
-                                  title="Editar cadastro"
-                                  aria-label="Editar cadastro"
-                                  className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
-                                >
-                                  <Edit3 className="w-4 h-4 text-cyan-400" />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenExitDatePrompt(member)}
-                                  title="Registrar saída do ministério"
-                                  aria-label="Registrar saída do ministério"
-                                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                                    isSettingExitDate
-                                      ? 'bg-rose-600 text-white'
-                                      : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                                  }`}
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        )}
                           </div>
                         );
                       })()}
@@ -1959,10 +2318,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 items-start">
+              <div className="grid grid-cols-1 gap-2 items-start">
                 {filteredHistoryMembers.map((member) => {
                   const isExpanded = Boolean(expandedMemberIds[member.id]);
-                  const isSettingExitDate = exitDateMemberId === member.id;
                   const roleBadges = getSortedRoleBadges(member.roles);
                   const memberEval = getMemberVocalEvaluation(member);
                   const vocalClassification =
@@ -1984,7 +2342,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       key={member.id}
                       className="min-w-0 px-3 sm:px-4 pt-2.5 pb-2.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 shadow-lg transition-all flex flex-col gap-1"
                     >
-                      {/* Linha do Nome com flechinha no lado direito para expandir o card */}
+                      {/* Linha do Nome com ícone de edição (ao estender) e flechinha direto no fundo */}
                       <div
                         onClick={() => toggleExpandMember(member.id)}
                         className="flex items-center justify-between gap-2 cursor-pointer select-none min-w-0"
@@ -1992,22 +2350,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                         <h4 className="font-extrabold text-white text-[16.5px] sm:text-[18px] leading-tight truncate">
                           {member.name}
                         </h4>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleExpandMember(member.id);
-                          }}
-                          title={isExpanded ? 'Recolher card' : 'Expandir card'}
-                          aria-label={isExpanded ? 'Recolher card' : 'Expandir card'}
-                          className="w-7 h-7 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 flex items-center justify-center text-cyan-400 transition-all cursor-pointer shrink-0"
-                        >
-                          {isExpanded ? (
-                            <ChevronUp className="w-3.5 h-3.5" />
-                          ) : (
-                            <ChevronDown className="w-3.5 h-3.5" />
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isExpanded && isMinistryAdmin && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleEditMember(member);
+                              }}
+                              title="Editar cadastro"
+                              aria-label="Editar cadastro"
+                              className="p-1 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
                           )}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleExpandMember(member.id);
+                            }}
+                            title={isExpanded ? 'Recolher card' : 'Expandir card'}
+                            aria-label={isExpanded ? 'Recolher card' : 'Expandir card'}
+                            className="p-1 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
+                          >
+                            {isExpanded ? (
+                              <ChevronUp className="w-4 h-4" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
                       </div>
 
                       {/* Linha abaixo do nome (apenas quando recolhido): todas as funções em cinza clarinho, destacando em cor apenas as habilitadas */}
@@ -2044,38 +2418,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                         </div>
                       )}
 
-                      {/* Tags compactas: Tipo vocal e Avaliação aparecem apenas no card reduzido */}
-                      {((!isExpanded && (vocalClassification || hasVocalEvalDone)) ||
-                        ministryTenure) && (
-                        <div className="flex flex-wrap items-center gap-[3px] pt-0.5 min-w-0">
-                          {!isExpanded && vocalClassification && (
-                            <span
-                              title={`Classificação Vocal: ${vocalClassification}`}
-                              className="h-[17px] px-[5px] rounded-[4px] bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[9px] font-semibold inline-flex items-center justify-center leading-none whitespace-nowrap"
-                            >
-                              {vocalClassification}
-                            </span>
-                          )}
-                          {ministryTenure && (
-                            <span
-                              title={`Tempo de Ministério: ${ministryTenure}`}
-                              className="h-[17px] px-[5px] rounded-[4px] bg-slate-950 border border-slate-800 text-slate-300 text-[9px] font-semibold inline-flex items-center gap-[3px] leading-none whitespace-nowrap"
-                            >
-                              <Calendar className="w-[9px] h-[9px] text-cyan-400 shrink-0" />
-                              <span>{ministryTenure}</span>
-                            </span>
-                          )}
-                          {!isExpanded && hasVocalEvalDone && (
-                            <span
-                              title="Avaliação Vocal Realizada (critérios preenchidos)"
-                              className="h-[17px] px-[5px] rounded-[4px] bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[9px] font-semibold inline-flex items-center gap-[3px] leading-none whitespace-nowrap"
-                            >
-                              <CheckCircle2 className="w-[9px] h-[9px] text-cyan-400 shrink-0" />
-                              <span>Avaliação Vocal</span>
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      {/* Tags compactas: Tipo vocal, Tempo de Ministério e Avaliação aparecem apenas no card reduzido */}
+                      {!isExpanded &&
+                        (vocalClassification || ministryTenure || hasVocalEvalDone) && (
+                          <div className="flex flex-wrap items-center gap-[3px] pt-0.5 min-w-0">
+                            {vocalClassification && (
+                              <span
+                                title={`Classificação Vocal: ${vocalClassification}`}
+                                className="h-[17px] px-[5px] rounded-[4px] bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[9px] font-semibold inline-flex items-center justify-center leading-none whitespace-nowrap"
+                              >
+                                {vocalClassification}
+                              </span>
+                            )}
+                            {ministryTenure && (
+                              <span
+                                title={`Tempo de Ministério: ${ministryTenure}`}
+                                className="h-[17px] px-[5px] rounded-[4px] bg-slate-950 border border-slate-800 text-slate-300 text-[9px] font-semibold inline-flex items-center gap-[3px] leading-none whitespace-nowrap"
+                              >
+                                <Calendar className="w-[9px] h-[9px] text-cyan-400 shrink-0" />
+                                <span>{ministryTenure}</span>
+                              </span>
+                            )}
+                            {hasVocalEvalDone && (
+                              <span
+                                title="Avaliação Vocal Realizada (critérios preenchidos)"
+                                className="h-[17px] px-[5px] rounded-[4px] bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[9px] font-semibold inline-flex items-center gap-[3px] leading-none whitespace-nowrap"
+                              >
+                                <CheckCircle2 className="w-[9px] h-[9px] text-cyan-400 shrink-0" />
+                                <span>Avaliação Vocal</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
 
                       {/* Card estendido no Histórico: abas "Dados" e "Avaliações" */}
                       {isExpanded &&
@@ -2084,8 +2458,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                             memberCardActiveTab[member.id] || 'dados';
                           return (
                             <div className="space-y-2.5 pt-1.5 animate-in fade-in">
-                              {/* Seletor de Abas do Card: Dados | Avaliações */}
-                              <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950 border border-slate-800">
+                              {/* Seletor de Abas do Card: Dados | Avaliações (linha deslizante laranja) */}
+                              <div className="relative grid grid-cols-2 border-b border-slate-800">
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -2094,13 +2468,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                       [member.id]: 'dados',
                                     }))
                                   }
-                                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                                  className={`py-2 px-3 text-xs font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-1.5 ${
                                     cardTab === 'dados'
-                                      ? 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-300'
-                                      : 'text-slate-400 hover:text-white border border-transparent'
+                                      ? 'text-cyan-400'
+                                      : 'text-slate-400 hover:text-slate-200'
                                   }`}
                                 >
-                                  <Users className="w-3.5 h-3.5 text-cyan-400" />
+                                  <Users className="w-3.5 h-3.5 shrink-0" />
                                   <span>Dados</span>
                                 </button>
 
@@ -2112,15 +2486,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                       [member.id]: 'avaliacoes',
                                     }))
                                   }
-                                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                                  className={`py-2 px-3 text-xs font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-1.5 ${
                                     cardTab === 'avaliacoes'
-                                      ? 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-300'
-                                      : 'text-slate-400 hover:text-white border border-transparent'
+                                      ? 'text-cyan-400'
+                                      : 'text-slate-400 hover:text-slate-200'
                                   }`}
                                 >
-                                  <Mic2 className="w-3.5 h-3.5 text-cyan-400" />
-                                  <span>Avaliações</span>
+                                  <Mic2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Vocal</span>
                                 </button>
+
+                                <span
+                                  aria-hidden="true"
+                                  className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
+                                    cardTab === 'avaliacoes'
+                                      ? 'translate-x-full'
+                                      : 'translate-x-0'
+                                  }`}
+                                />
                               </div>
 
                               {cardTab === 'dados' ? (
@@ -2207,116 +2590,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                   {renderMemberSavedVocalEvaluation(member)}
                                 </div>
                               )}
-
-                          {isSettingExitDate && (
-                            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5 animate-in fade-in">
-                              <label className="block text-xs font-semibold text-slate-300">
-                                Alterar ou remover data de saída do ministério:
-                              </label>
-                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                                <input
-                                  type="date"
-                                  value={exitDateInput}
-                                  onChange={(e) => setExitDateInput(e.target.value)}
-                                  className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs focus:outline-none focus:border-cyan-500"
-                                />
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleConfirmMemberExit(member)}
-                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
-                                  >
-                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                    <span>Salvar Data</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      const nowIso = new Date().toISOString();
-                                      const { exitDate: _r, ...rest } = member;
-                                      const reactivated: MinistryMember = {
-                                        ...rest,
-                                        updatedAt: nowIso,
-                                      };
-                                      await persistToFirestore(
-                                        'ministry_members',
-                                        member.id,
-                                        reactivated
-                                      );
-                                      setMembers((prev) =>
-                                        prev.map((m) =>
-                                          m.id === member.id ? reactivated : m
-                                        )
-                                      );
-                                      setExitDateMemberId(null);
-                                      setExitDateInput('');
-                                      setMemberFeedback({
-                                        type: 'success',
-                                        text: `Data de saída removida — "${member.name}" retornou para Pessoas Cadastradas.`,
-                                      });
-                                    }}
-                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
-                                    <span>Limpar Saída</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setExitDateMemberId(null)}
-                                    title="Cancelar"
-                                    className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-colors cursor-pointer"
-                                  >
-                                    <X className="w-4 h-4" />
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Ícone de avaliação vocal ao lado do ícone de edição + ícone de exclusão */}
-                          {(canEvaluateVocal || isMinistryAdmin) && (
-                            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800/80">
-                              {canEvaluateVocal && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenMemberVocalEvaluation(member)}
-                                  title="Avaliação Vocal"
-                                  aria-label="Avaliação Vocal"
-                                  className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
-                                >
-                                  <Mic2 className="w-4 h-4 text-cyan-400" />
-                                </button>
-                              )}
-
-                              {isMinistryAdmin && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleEditMember(member)}
-                                    title="Editar cadastro"
-                                    aria-label="Editar cadastro"
-                                    className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
-                                  >
-                                    <Edit3 className="w-4 h-4 text-cyan-400" />
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenExitDatePrompt(member)}
-                                    title="Alterar data de saída"
-                                    aria-label="Alterar data de saída"
-                                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                                      isSettingExitDate
-                                        ? 'bg-rose-600 text-white'
-                                        : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                                    }`}
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          )}
                             </div>
                           );
                         })()}
@@ -2457,7 +2730,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               {/* 5. Funções que desempenha */}
               <div className="sm:col-span-2 space-y-2">
                 <label className="block text-xs font-semibold text-slate-400">
-                  Funções que desempenha (clique para habilitar ou desabilitar):
+                  Funções que desempenha:
                 </label>
 
                 <div className="min-w-0 w-full flex flex-nowrap items-center gap-[3px] sm:gap-[4px]">
@@ -2499,31 +2772,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <label className="block text-xs font-semibold text-slate-400">
                   Classificação vocal:
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                <div className="min-w-0 w-full flex flex-nowrap items-center gap-[3px] sm:gap-[4px]">
                   {VOCAL_CLASSIFICATIONS.map((item) => {
-                    const isSelected = memberVocalClassification === item;
+                    const isSelected =
+                      memberVocalClassification.toLowerCase() ===
+                      item.toLowerCase();
                     return (
                       <button
                         key={item}
                         type="button"
-                        onClick={() => setMemberVocalClassification(item)}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer select-none ${
+                        onClick={() =>
+                          setMemberVocalClassification((prev) =>
+                            prev.toLowerCase() === item.toLowerCase()
+                              ? 'Não definida'
+                              : item
+                          )
+                        }
+                        aria-pressed={isSelected}
+                        className={`flex-auto min-w-0 inline-flex items-center justify-center h-[28px] sm:h-[32px] px-[2px] sm:px-[5px] rounded-[6px] border text-[8.5px] sm:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap transition-all cursor-pointer select-none ${
                           isSelected
                             ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
-                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                            : 'bg-slate-800/40 border-slate-800 text-slate-400 opacity-45 hover:opacity-80'
                         }`}
                       >
-                        <span
-                          className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                            isSelected
-                              ? 'border-cyan-400 bg-cyan-400/20'
-                              : 'border-slate-600 bg-slate-950'
-                          }`}
-                        >
-                          {isSelected && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                          )}
-                        </span>
                         <span className="truncate">{item}</span>
                       </button>
                     );
@@ -2539,77 +2810,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   );
                   return currentMember ? (
                     <div className="sm:col-span-2 pt-2 border-t border-slate-800/80">
-                      {renderMemberSavedVocalEvaluation(currentMember)}
+                      {renderMemberSavedVocalEvaluation(currentMember, false)}
                     </div>
                   ) : null;
                 })()}
             </div>
 
-            {/* Ações do Card (mesmo formato dos cards da lista de Pessoas) */}
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-800/80">
-              <button
-                type="button"
-                onClick={() => setActiveTab('pessoas')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-                Voltar para Pessoas
-              </button>
-
-              <button
-                type="button"
-                onClick={handleResetMemberForm}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
-                Limpar
-              </button>
-
-              <button
-                type="submit"
-                disabled={isSavingMember}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {isSavingMember
-                  ? 'Salvando...'
-                  : editingMemberId
-                    ? 'Salvar Alterações'
-                    : 'Cadastrar Pessoa'}
-              </button>
-            </div>
-          </div>
-        </form>
-      )}
-
-      {/* ==========================================================================
-          ABA 3 (VIA MENU): FICHA DE AVALIAÇÃO TÉCNICA VOCAL — MINISTÉRIO DE LOUVOR
-          ========================================================================== */}
-      {activeTab === 'avaliacao' && (
-        <div className="space-y-6">
-          <form onSubmit={handleSaveEvaluation} className="space-y-6">
-            {/* Cabeçalho direto no fundo da página (mesmo formato da aba Pessoas) */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-              <div className="flex items-center gap-3">
-                <Mic2 className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-lg sm:text-xl font-extrabold text-white">
-                      Ficha de Avaliação Técnica Vocal
-                    </h3>
-                    {editingId && (
-                      <span className="px-2.5 py-0.5 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-semibold">
-                        Editando ficha salva
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    Preencha a identificação, atribua notas de 1 a 5 em cada critério técnico e registre observações rápidas
-                  </p>
-                </div>
+            {/* Ações do Card (com ícone de exclusão apenas ao abrir a edição) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/80">
+              <div>
+                {editingMemberId &&
+                  isMinistryAdmin &&
+                  (() => {
+                    const editingMember = members.find(
+                      (m) => m.id === editingMemberId
+                    );
+                    if (!editingMember) return null;
+                    const isConfirmingDelete =
+                      confirmDeleteMemberId === editingMember.id;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMember(editingMember)}
+                        onBlur={() => setConfirmDeleteMemberId(null)}
+                        title="Excluir cadastro"
+                        aria-label="Excluir cadastro"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                          isConfirmingDelete
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                        }`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>
+                          {isConfirmingDelete
+                            ? 'Confirmar Exclusão'
+                            : 'Excluir Cadastro'}
+                        </span>
+                      </button>
+                    );
+                  })()}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setActiveTab('pessoas')}
@@ -2621,20 +2864,55 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
                 <button
                   type="button"
-                  onClick={handleResetForm}
+                  onClick={handleResetMemberForm}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
-                  Nova Ficha
+                  Limpar
                 </button>
 
                 <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                  type="submit"
+                  disabled={isSavingMember}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  <Printer className="w-3.5 h-3.5 text-cyan-400" />
-                  Imprimir
+                  <Save className="w-3.5 h-3.5" />
+                  {isSavingMember
+                    ? 'Salvando...'
+                    : editingMemberId
+                      ? 'Salvar Alterações'
+                      : 'Cadastrar Pessoa'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* ==========================================================================
+          ABA 3 (VIA MENU): FICHA DE AVALIAÇÃO TÉCNICA VOCAL — MINISTÉRIO DE LOUVOR
+          ========================================================================== */}
+      {activeTab === 'avaliacao' && (
+        <div className="space-y-6">
+          <form onSubmit={handleSaveEvaluation} className="space-y-6">
+            {/* Cabeçalho direto no fundo da página com ícones Salvar, Excluir e Voltar no canto direito */}
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-3 min-w-0">
+                <Mic2 className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
+                <h3 className="text-lg sm:text-xl font-extrabold text-white truncate">
+                  Ficha de Avaliação Técnica Vocal
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  title="Salvar avaliação"
+                  aria-label="Salvar avaliação"
+                  className="p-1.5 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-40 flex items-center justify-center"
+                >
+                  <Save className="w-5 h-5" />
                 </button>
 
                 {editingId && isMinistryAdmin && (
@@ -2642,26 +2920,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     type="button"
                     onClick={() => handleDeleteEvaluation(editingId)}
                     onBlur={() => setConfirmDeleteId(null)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                    title={
                       confirmDeleteId === editingId
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                        ? 'Clique novamente para confirmar exclusão'
+                        : 'Excluir avaliação'
+                    }
+                    aria-label="Excluir avaliação"
+                    className={`p-1.5 transition-all cursor-pointer flex items-center justify-center ${
+                      confirmDeleteId === editingId
+                        ? 'text-rose-500 scale-110'
+                        : 'text-rose-400 hover:text-rose-300'
                     }`}
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    {confirmDeleteId === editingId
-                      ? 'Confirmar Exclusão'
-                      : 'Excluir Avaliação'}
+                    <Trash2 className="w-5 h-5" />
                   </button>
                 )}
 
                 <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-50"
+                  type="button"
+                  onClick={() => {
+                    const selectedMember =
+                      (evaluatingMemberId
+                        ? members.find((m) => m.id === evaluatingMemberId)
+                        : undefined) ||
+                      members.find(
+                        (m) =>
+                          m.name.trim().toLowerCase() ===
+                          name.trim().toLowerCase()
+                      );
+                    if (selectedMember) {
+                      setExpandedMemberIds({ [selectedMember.id]: true });
+                      setMemberCardActiveTab((prev) => ({
+                        ...prev,
+                        [selectedMember.id]: 'avaliacoes',
+                      }));
+                    }
+                    setActiveTab('pessoas');
+                  }}
+                  title="Voltar"
+                  aria-label="Voltar"
+                  className="p-1.5 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
                 >
-                  <Save className="w-3.5 h-3.5" />
-                  {isSaving ? 'Salvando...' : 'Salvar no Cadastro'}
+                  <ArrowLeft className="w-5 h-5" />
                 </button>
               </div>
             </div>
@@ -2689,9 +2989,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 </h4>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="space-y-4">
                 {/* Pessoa selecionada */}
-                <div className="lg:col-span-5 space-y-1.5">
+                <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-slate-400">
                     Pessoa selecionada:
                   </label>
@@ -2734,37 +3034,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   </select>
                 </div>
 
-                {/* Classificação vocal */}
-                <div className="lg:col-span-7 space-y-1.5">
+                {/* Classificação vocal (opcional) */}
+                <div className="space-y-2">
                   <label className="block text-xs font-semibold text-slate-400">
-                    Classificação vocal:
+                    Classificação vocal <span className="font-normal text-slate-500">(opcional)</span>:
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div className="min-w-0 w-full flex flex-nowrap items-center gap-[3px] sm:gap-[4px]">
                     {VOCAL_CLASSIFICATIONS.map((item) => {
-                      const isSelected = classification === item;
+                      const isSelected =
+                        classification.toLowerCase() === item.toLowerCase();
                       return (
-                        <label
+                        <button
                           key={item}
-                          onClick={() => setClassification(item)}
-                          className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer select-none ${
+                          type="button"
+                          onClick={() =>
+                            setClassification((prev) =>
+                              prev.toLowerCase() === item.toLowerCase()
+                                ? 'Não definida'
+                                : item
+                            )
+                          }
+                          aria-pressed={isSelected}
+                          className={`flex-auto min-w-0 inline-flex items-center justify-center h-[28px] sm:h-[32px] px-[2px] sm:px-[5px] rounded-[6px] border text-[8.5px] sm:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap transition-all cursor-pointer select-none ${
                             isSelected
                               ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
-                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                              : 'bg-slate-800/40 border-slate-800 text-slate-400 opacity-45 hover:opacity-80'
                           }`}
                         >
-                          <span
-                            className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                              isSelected
-                                ? 'border-cyan-400 bg-cyan-400/20'
-                                : 'border-slate-600 bg-slate-950'
-                            }`}
-                          >
-                            {isSelected && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                            )}
-                          </span>
                           <span className="truncate">{item}</span>
-                        </label>
+                        </button>
                       );
                     })}
                   </div>
@@ -2822,27 +3120,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   ? EVALUATION_SCALE.find((s) => s.score === selectedScore)?.label
                   : null;
 
-                return (
-                  <div
-                    key={criterion.id}
-                    className={`p-5 rounded-2xl bg-slate-900 border shadow-lg space-y-3 transition-all ${
-                      selectedScore
-                        ? 'border-cyan-500/40'
-                        : 'border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    {/* 1. Critério como título & 2. Embaixo o descritivo */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <h4 className="font-extrabold text-white text-base sm:text-lg leading-snug">
-                          {criterion.title}
-                        </h4>
-                        {selectedScore && (
-                          <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-semibold">
-                            Nota {selectedScore} • {selectedScaleLabel}
-                          </span>
-                        )}
-                      </div>
+                  const isMissingRequired =
+                    showCriteriaValidationError && !selectedScore;
+
+                  return (
+                    <div
+                      key={criterion.id}
+                      className={`p-5 rounded-2xl bg-slate-900 border shadow-lg space-y-3 transition-all ${
+                        selectedScore
+                          ? 'border-cyan-500/40'
+                          : isMissingRequired
+                            ? 'border-rose-500/60'
+                            : 'border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      {/* 1. Critério como título & 2. Embaixo o descritivo */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <h4 className="font-extrabold text-white text-base sm:text-lg leading-snug">
+                            {criterion.title}
+                          </h4>
+                          {selectedScore ? (
+                            <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-semibold">
+                              Nota {selectedScore} • {selectedScaleLabel}
+                            </span>
+                          ) : isMissingRequired ? (
+                            <span className="text-xs font-semibold text-rose-400">
+                              Nota obrigatória
+                            </span>
+                          ) : null}
+                        </div>
                       <p className="text-xs text-slate-300 leading-relaxed">
                         {criterion.description}
                       </p>
@@ -2895,42 +3202,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               })}
             </div>
 
-            {/* Botões de ação no rodapé do formulário de Avaliação Vocal */}
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setActiveTab('pessoas')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
-                Voltar para Pessoas
-              </button>
-
-              {editingId && isMinistryAdmin && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteEvaluation(editingId)}
-                  onBlur={() => setConfirmDeleteId(null)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                    confirmDeleteId === editingId
-                      ? 'bg-rose-600 text-white'
-                      : 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                  }`}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  {confirmDeleteId === editingId
-                    ? 'Confirmar Exclusão'
-                    : 'Excluir Avaliação'}
-                </button>
-              )}
-
+            {/* Botão de salvar no fim do formulário */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <span className="text-xs text-slate-400 tabular-nums">
+                {evaluatedScoresList.length < VOCAL_CRITERIA.length
+                  ? `Preencha todos os critérios para salvar (${evaluatedScoresList.length}/${VOCAL_CRITERIA.length})`
+                  : `Todos os ${VOCAL_CRITERIA.length} critérios preenchidos`}
+              </span>
               <button
                 type="submit"
                 disabled={isSaving}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs sm:text-sm font-bold shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
-                <Save className="w-3.5 h-3.5" />
-                {isSaving ? 'Salvando...' : 'Salvar Avaliação no Cadastro'}
+                <Save className="w-4 h-4" />
+                <span>{isSaving ? 'Salvando...' : 'Salvar'}</span>
               </button>
             </div>
           </form>
@@ -2950,7 +3235,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-3">
                 {savedEvaluations.map((ev) => {
                   const isCurrent = editingId === ev.id;
                   const isConfirmingDelete = confirmDeleteId === ev.id;
@@ -3301,7 +3586,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 Nenhuma pessoa cadastrada ainda. Cadastre integrantes na aba Pessoas para gerar seus usuários e senhas.
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-3">
                 {members.map((member) => {
                   const roleValue: MinistryAccessRole =
                     member.accessRole || 'member';

@@ -14,7 +14,6 @@ import {
   BarChart3,
   Settings,
   Mic2,
-  Home,
   UserPlus,
   Search,
   X,
@@ -439,8 +438,8 @@ export const Header: React.FC<HeaderProps> = () => {
                           : 'text-slate-200 hover:bg-slate-800 hover:text-white'
                       }`}
                     >
-                      <Home className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>Página Inicial</span>
+                      <BarChart3 className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <span>Dashboard</span>
                     </button>
 
                     <button

@@ -762,3 +762,174 @@ input[type="time"] {
   -webkit-appearance: none;
   appearance: none;
 }
+
+/* ============================================================================
+   DASHBOARD KPI CARDS — LIGHT WARM ORANGE FINISH (DARK & LIGHT MODES)
+   ============================================================================ */
+.qhall-kpi-card,
+html.dark-mode .qhall-kpi-card {
+  background-image: linear-gradient(
+    145deg,
+    rgba(251, 146, 60, 0.24) 0%,
+    rgba(249, 115, 22, 0.13) 55%,
+    rgba(30, 18, 10, 0.94) 100%
+  );
+  background-color: #1c120b;
+  border: 1px solid rgba(253, 186, 116, 0.34);
+  box-shadow:
+    0 10px 26px -10px rgba(249, 115, 22, 0.22),
+    inset 0 1px 0 rgba(255, 237, 213, 0.16);
+}
+
+.qhall-kpi-card:hover,
+html.dark-mode .qhall-kpi-card:hover {
+  border-color: rgba(253, 186, 116, 0.62);
+  box-shadow:
+    0 16px 32px -12px rgba(249, 115, 22, 0.34),
+    inset 0 1px 0 rgba(255, 237, 213, 0.26);
+}
+
+.qhall-kpi-glow,
+html.dark-mode .qhall-kpi-glow {
+  background: radial-gradient(
+    circle,
+    rgba(253, 186, 116, 0.28) 0%,
+    rgba(251, 146, 60, 0.08) 55%,
+    transparent 75%
+  );
+}
+
+.qhall-kpi-top-line,
+html.dark-mode .qhall-kpi-top-line {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(253, 186, 116, 0.72) 50%,
+    transparent 100%
+  );
+}
+
+.qhall-kpi-label,
+html.dark-mode .qhall-kpi-label {
+  color: #fed7aa;
+}
+
+.qhall-kpi-value,
+html.dark-mode .qhall-kpi-value {
+  color: #fff7ed;
+}
+
+.qhall-kpi-value-accent,
+html.dark-mode .qhall-kpi-value-accent {
+  color: #fdba74;
+}
+
+.qhall-kpi-sub,
+html.dark-mode .qhall-kpi-sub {
+  color: rgba(254, 215, 170, 0.78);
+}
+
+.qhall-kpi-icon,
+html.dark-mode .qhall-kpi-icon {
+  color: #fdba74;
+}
+
+.qhall-kpi-track,
+html.dark-mode .qhall-kpi-track {
+  background-color: rgba(253, 186, 116, 0.18);
+}
+
+.qhall-kpi-fill,
+html.dark-mode .qhall-kpi-fill {
+  background: linear-gradient(90deg, #fb923c 0%, #fdba74 100%);
+}
+
+.qhall-kpi-ring-track,
+html.dark-mode .qhall-kpi-ring-track {
+  color: rgba(253, 186, 116, 0.22);
+}
+
+.qhall-kpi-ring-progress,
+html.dark-mode .qhall-kpi-ring-progress {
+  color: #fdba74;
+}
+
+.qhall-kpi-ring-text,
+html.dark-mode .qhall-kpi-ring-text {
+  color: #fff7ed;
+}
+
+/* Light Mode — Soft Peach / Light Warm Orange Cards */
+html.light-mode .qhall-kpi-card {
+  background-image: linear-gradient(145deg, #fff7ed 0%, #ffedd5 100%);
+  background-color: #fff7ed;
+  border: 1px solid #fdba74;
+  box-shadow:
+    0 8px 22px -8px rgba(234, 88, 12, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+html.light-mode .qhall-kpi-card:hover {
+  border-color: #fb923c;
+  box-shadow:
+    0 14px 28px -10px rgba(234, 88, 12, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+html.light-mode .qhall-kpi-glow {
+  background: radial-gradient(
+    circle,
+    rgba(251, 146, 60, 0.24) 0%,
+    rgba(253, 186, 116, 0.08) 55%,
+    transparent 75%
+  );
+}
+
+html.light-mode .qhall-kpi-top-line {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(249, 115, 22, 0.55) 50%,
+    transparent 100%
+  );
+}
+
+html.light-mode .qhall-kpi-label {
+  color: #9a3412;
+}
+
+html.light-mode .qhall-kpi-value {
+  color: #291308;
+}
+
+html.light-mode .qhall-kpi-value-accent {
+  color: #ea580c;
+}
+
+html.light-mode .qhall-kpi-sub {
+  color: rgba(154, 52, 18, 0.8);
+}
+
+html.light-mode .qhall-kpi-icon {
+  color: #ea580c;
+}
+
+html.light-mode .qhall-kpi-track {
+  background-color: rgba(234, 88, 12, 0.15);
+}
+
+html.light-mode .qhall-kpi-fill {
+  background: linear-gradient(90deg, #f97316 0%, #fb923c 100%);
+}
+
+html.light-mode .qhall-kpi-ring-track {
+  color: rgba(234, 88, 12, 0.18);
+}
+
+html.light-mode .qhall-kpi-ring-progress {
+  color: #f97316;
+}
+
+html.light-mode .qhall-kpi-ring-text {
+  color: #9a3412;
+}
