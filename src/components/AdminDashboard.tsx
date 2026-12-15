@@ -2584,60 +2584,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       </div>
                     </div>
 
-                    {/* Card estendido: abas "Dados" e "Avaliações" abaixo do nome */}
+                    {/* Card estendido: abas "Dados" e "Vocal" (aba Vocal somente para quem tem Vocal nas funções) */}
                     {isExpanded &&
                       (() => {
-                        const cardTab =
-                          memberCardActiveTab[member.id] || 'dados';
+                        const hasVocalRole =
+                          roleStruct.primaryRoles.includes('Vocal') ||
+                          roleStruct.complementaryRoles.includes('Vocal');
+                        const cardTab = hasVocalRole
+                          ? memberCardActiveTab[member.id] || 'dados'
+                          : 'dados';
                         return (
                           <div className="space-y-4 pt-2.5 pb-1 animate-in fade-in">
-                            {/* Seletor de Abas do Card: Dados | Avaliações (linha deslizante laranja) */}
-                            <div className="relative grid grid-cols-2 border-b border-slate-800">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setMemberCardActiveTab((prev) => ({
-                                    ...prev,
-                                    [member.id]: 'dados',
-                                  }))
-                                }
-                                className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
-                                  cardTab === 'dados'
-                                    ? 'text-cyan-400'
-                                    : 'text-slate-400 hover:text-slate-200'
-                                }`}
-                              >
-                                <Users className="w-4 h-4 shrink-0" />
-                                <span>Dados</span>
-                              </button>
+                            {hasVocalRole ? (
+                              /* Seletor de Abas do Card: Dados | Vocal (linha deslizante laranja) */
+                              <div className="relative grid grid-cols-2 border-b border-slate-800">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMemberCardActiveTab((prev) => ({
+                                      ...prev,
+                                      [member.id]: 'dados',
+                                    }))
+                                  }
+                                  className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                                    cardTab === 'dados'
+                                      ? 'text-cyan-400'
+                                      : 'text-slate-400 hover:text-slate-200'
+                                  }`}
+                                >
+                                  <Users className="w-4 h-4 shrink-0" />
+                                  <span>Dados</span>
+                                </button>
 
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setMemberCardActiveTab((prev) => ({
-                                    ...prev,
-                                    [member.id]: 'avaliacoes',
-                                  }))
-                                }
-                                className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
-                                  cardTab === 'avaliacoes'
-                                    ? 'text-cyan-400'
-                                    : 'text-slate-400 hover:text-slate-200'
-                                }`}
-                              >
-                                <Mic2 className="w-4 h-4 shrink-0" />
-                                <span>Vocal</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMemberCardActiveTab((prev) => ({
+                                      ...prev,
+                                      [member.id]: 'avaliacoes',
+                                    }))
+                                  }
+                                  className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                                    cardTab === 'avaliacoes'
+                                      ? 'text-cyan-400'
+                                      : 'text-slate-400 hover:text-slate-200'
+                                  }`}
+                                >
+                                  <Mic2 className="w-4 h-4 shrink-0" />
+                                  <span>Vocal</span>
+                                </button>
 
-                              <span
-                                aria-hidden="true"
-                                className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
-                                  cardTab === 'avaliacoes'
-                                    ? 'translate-x-full'
-                                    : 'translate-x-0'
-                                }`}
-                              />
-                            </div>
+                                <span
+                                  aria-hidden="true"
+                                  className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
+                                    cardTab === 'avaliacoes'
+                                      ? 'translate-x-full'
+                                      : 'translate-x-0'
+                                  }`}
+                                />
+                              </div>
+                            ) : (
+                              <div className="border-t border-slate-800/80" />
+                            )}
 
                             {cardTab === 'dados' ? (
                               <div className="space-y-4 pt-0.5 animate-in fade-in">
@@ -2881,60 +2889,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                         </div>
                       </div>
 
-                      {/* Card estendido no Histórico: abas "Dados" e "Avaliações" */}
+                      {/* Card estendido no Histórico: abas "Dados" e "Vocal" (aba Vocal somente para quem tem Vocal nas funções) */}
                       {isExpanded &&
                         (() => {
-                          const cardTab =
-                            memberCardActiveTab[member.id] || 'dados';
+                          const hasVocalRole =
+                            roleStruct.primaryRoles.includes('Vocal') ||
+                            roleStruct.complementaryRoles.includes('Vocal');
+                          const cardTab = hasVocalRole
+                            ? memberCardActiveTab[member.id] || 'dados'
+                            : 'dados';
                           return (
                             <div className="space-y-4 pt-2.5 pb-1 animate-in fade-in">
-                              {/* Seletor de Abas do Card: Dados | Avaliações (linha deslizante laranja) */}
-                              <div className="relative grid grid-cols-2 border-b border-slate-800">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setMemberCardActiveTab((prev) => ({
-                                      ...prev,
-                                      [member.id]: 'dados',
-                                    }))
-                                  }
-                                  className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
-                                    cardTab === 'dados'
-                                      ? 'text-cyan-400'
-                                      : 'text-slate-400 hover:text-slate-200'
-                                  }`}
-                                >
-                                  <Users className="w-4 h-4 shrink-0" />
-                                  <span>Dados</span>
-                                </button>
+                              {hasVocalRole ? (
+                                /* Seletor de Abas do Card: Dados | Vocal (linha deslizante laranja) */
+                                <div className="relative grid grid-cols-2 border-b border-slate-800">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMemberCardActiveTab((prev) => ({
+                                        ...prev,
+                                        [member.id]: 'dados',
+                                      }))
+                                    }
+                                    className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                                      cardTab === 'dados'
+                                        ? 'text-cyan-400'
+                                        : 'text-slate-400 hover:text-slate-200'
+                                    }`}
+                                  >
+                                    <Users className="w-4 h-4 shrink-0" />
+                                    <span>Dados</span>
+                                  </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setMemberCardActiveTab((prev) => ({
-                                      ...prev,
-                                      [member.id]: 'avaliacoes',
-                                    }))
-                                  }
-                                  className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
-                                    cardTab === 'avaliacoes'
-                                      ? 'text-cyan-400'
-                                      : 'text-slate-400 hover:text-slate-200'
-                                  }`}
-                                >
-                                  <Mic2 className="w-4 h-4 shrink-0" />
-                                  <span>Vocal</span>
-                                </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMemberCardActiveTab((prev) => ({
+                                        ...prev,
+                                        [member.id]: 'avaliacoes',
+                                      }))
+                                    }
+                                    className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                                      cardTab === 'avaliacoes'
+                                        ? 'text-cyan-400'
+                                        : 'text-slate-400 hover:text-slate-200'
+                                    }`}
+                                  >
+                                    <Mic2 className="w-4 h-4 shrink-0" />
+                                    <span>Vocal</span>
+                                  </button>
 
-                                <span
-                                  aria-hidden="true"
-                                  className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
-                                    cardTab === 'avaliacoes'
-                                      ? 'translate-x-full'
-                                      : 'translate-x-0'
-                                  }`}
-                                />
-                              </div>
+                                  <span
+                                    aria-hidden="true"
+                                    className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
+                                      cardTab === 'avaliacoes'
+                                        ? 'translate-x-full'
+                                        : 'translate-x-0'
+                                    }`}
+                                  />
+                                </div>
+                              ) : (
+                                <div className="border-t border-slate-800/80" />
+                              )}
 
                               {cardTab === 'dados' ? (
                                 <div className="space-y-4 pt-0.5 animate-in fade-in">
