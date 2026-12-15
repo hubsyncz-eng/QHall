@@ -70,9 +70,9 @@ interface RealtimeContextValue {
   setConstrutoraActiveView: (
     view: 'schedule' | 'dashboard' | 'partners' | 'empreendimentos'
   ) => void;
-  ministryActiveView: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes';
+  ministryActiveView: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'relatorios' | 'configuracoes';
   setMinistryActiveView: (
-    view: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes'
+    view: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'relatorios' | 'configuracoes'
   ) => void;
   ministryMemberSearch: string;
   setMinistryMemberSearch: (query: string) => void;
@@ -166,7 +166,7 @@ interface RealtimeContextValue {
 const RealtimeContext = createContext<RealtimeContextValue | null>(null);
 
 const STORAGE_KEY_SESSION = 'syncz_current_user';
-const STORAGE_KEY_THEME = 'syncz_theme';
+const STORAGE_KEY_THEME = 'qhall_theme_v2';
 
 /**
  * Safely fetches JSON from an API endpoint without EVER throwing
@@ -360,7 +360,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch {
       // ignore storage errors
     }
-    return 'light';
+    return 'dark';
   });
 
   useEffect(() => {
@@ -427,9 +427,9 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Active sub-view inside Partner perspective ('schedule' | 'dashboard')
   const [partnerActiveView, setPartnerActiveView] = useState<'schedule' | 'dashboard'>('schedule');
 
-  // Active sub-view for Ministry management ('home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes')
+  // Active sub-view for Ministry management ('home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'relatorios' | 'configuracoes')
   const [ministryActiveView, setMinistryActiveView] = useState<
-    'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'configuracoes'
+    'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'relatorios' | 'configuracoes'
   >('home');
   const [ministryMemberSearch, setMinistryMemberSearch] = useState<string>('');
   const [ministryNewMemberTrigger, setMinistryNewMemberTrigger] = useState<number>(0);

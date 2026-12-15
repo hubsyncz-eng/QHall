@@ -250,6 +250,9 @@ export interface MinistryMember {
   joinedAt: string;
   exitDate?: string;
   roles: string;
+  isMinister?: boolean;
+  primaryRoles?: string[];
+  complementaryRoles?: string[];
   accessRole?: MinistryAccessRole;
   username?: string;
   password?: string;

@@ -41,3 +41,22 @@ export const BaixoIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h
     <path d={BAIXO_PATH} fillRule="nonzero" />
   </svg>
 );
+
+export const ClaveDeSolIcon: React.FC<{ className?: string }> = ({
+  className = 'w-6 h-6',
+}) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={`${className} shrink-0`}
+    aria-hidden="true"
+  >
+    <path d="M12.2 14.9C10.5 14.5 10.1 12.4 11.4 11.4C12.9 10.2 15.8 11.1 16.3 13.5C16.8 16.1 14.4 18.1 11.6 18.0C8.1 17.8 6.8 14.8 8.2 11.9C9.6 9.1 14.5 6.8 14.8 4.1C15.0 2.5 13.7 1.7 12.7 2.1C11.4 2.7 11.2 4.9 11.6 7.5L13.1 19.6C13.3 21.3 12.0 22.3 10.5 22.1C9.3 21.9 8.7 21.0 9.1 20.0" />
+    <circle cx="9.6" cy="20.2" r="1.15" fill="currentColor" stroke="none" />
+  </svg>
+);
+

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useRealtime } from '../context/RealtimeContext.tsx';
 import { Lock, User, Eye, EyeOff, AlertCircle, ArrowRight } from 'lucide-react';
+import { ClaveDeSolIcon } from './MinistryRoleIcons.tsx';
 
 export const LoginPortal: React.FC = () => {
   const { loginWithCredentials } = useRealtime();
@@ -44,26 +45,7 @@ export const LoginPortal: React.FC = () => {
           {/* Header: Louvor QHall */}
           <div className="text-center mb-8 relative">
             <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-cyan-500/15 border border-cyan-500/40 mb-4 shadow-xl text-cyan-400">
-              <svg
-                className="w-8 h-8 drop-shadow-sm"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M8 2v4" />
-                <path d="M16 2v4" />
-                <rect width="18" height="18" x="3" y="4" rx="3" fill="currentColor" fillOpacity="0.08" />
-                <path d="M3 10h18" />
-                <path d="M8 14h.01" />
-                <path d="M12 14h.01" />
-                <path d="M16 14h.01" />
-                <path d="M8 18h.01" />
-                <path d="M12 18h.01" />
-                <path d="M16 18h.01" />
-              </svg>
+              <ClaveDeSolIcon className="w-9 h-9 drop-shadow-sm" />
             </div>
 
             {/* Louvor QHall Title */}

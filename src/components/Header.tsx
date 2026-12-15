@@ -18,7 +18,9 @@ import {
   Search,
   X,
   History,
+  FileText,
 } from 'lucide-react';
+import { ClaveDeSolIcon } from './MinistryRoleIcons.tsx';
 
 interface HeaderProps {
   onOpenAgencyRegisterModal?: () => void;
@@ -151,33 +153,7 @@ export const Header: React.FC<HeaderProps> = () => {
                   : 'cursor-default'
               }`}
             >
-              <svg
-                className="w-6 h-6 drop-shadow-sm"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="url(#synczHeaderCalendarGrad)"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <defs>
-                  <linearGradient id="synczHeaderCalendarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#ffffff" />
-                    <stop offset="50%" stopColor="#e5e5e5" />
-                    <stop offset="100%" stopColor="#a3a3a3" />
-                  </linearGradient>
-                </defs>
-                <path d="M8 2v4" />
-                <path d="M16 2v4" />
-                <rect width="18" height="18" x="3" y="4" rx="3" fill="rgba(255, 255, 255, 0.08)" />
-                <path d="M3 10h18" />
-                <path d="M8 14h.01" />
-                <path d="M12 14h.01" />
-                <path d="M16 14h.01" />
-                <path d="M8 18h.01" />
-                <path d="M12 18h.01" />
-                <path d="M16 18h.01" />
-              </svg>
+              <ClaveDeSolIcon className="w-6 h-6 text-cyan-400 drop-shadow-sm" />
             </button>
 
             {/* QHall Brand Title */}
@@ -478,6 +454,24 @@ export const Header: React.FC<HeaderProps> = () => {
                       >
                         <Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />
                         <span>Avaliação Vocal</span>
+                      </button>
+                    )}
+
+                    {isMinistryAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMinistryActiveView('relatorios');
+                          setIsMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                          ministryActiveView === 'relatorios'
+                            ? 'bg-cyan-500/20 text-cyan-300'
+                            : 'text-slate-200 hover:bg-slate-800 hover:text-white'
+                        }`}
+                      >
+                        <FileText className="w-4 h-4 text-cyan-400 shrink-0" />
+                        <span>Relatórios</span>
                       </button>
                     )}
 
