@@ -19,6 +19,7 @@ import {
   X,
   History,
   FileText,
+  Speaker,
 } from 'lucide-react';
 import { ClaveDeSolIcon } from './MinistryRoleIcons.tsx';
 
@@ -456,6 +457,22 @@ export const Header: React.FC<HeaderProps> = () => {
                         <span>Avaliação Vocal</span>
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMinistryActiveView('equipamentos');
+                        setIsMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                        ministryActiveView === 'equipamentos'
+                          ? 'bg-cyan-500/20 text-cyan-300'
+                          : 'text-slate-200 hover:bg-slate-800 hover:text-white'
+                      }`}
+                    >
+                      <Speaker className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <span>Equipamentos</span>
+                    </button>
 
                     {isMinistryAdmin && (
                       <button

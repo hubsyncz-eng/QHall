@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Booking,
   TimeSlot,
@@ -20,7 +20,7 @@ import {
   Mic2,
   Save,
   RotateCcw,
-  CheckCircle2,
+  AlertCircle,
   Trash2,
   Edit3,
   Star,
@@ -35,6 +35,8 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Mic,
   Drum,
   Piano,
@@ -58,6 +60,7 @@ import {
   GuitarraIcon,
   BaixoIcon,
 } from './MinistryRoleIcons.tsx';
+import { EquipmentTab } from './EquipmentTab.tsx';
 
 interface AdminDashboardProps {
   onOpenAgencyRegisterModal?: () => void;
@@ -214,18 +217,18 @@ function formatPhoneBR(raw: string): string {
 }
 
 const MONTH_OPTIONS = [
-  { value: '01', label: '01 - Jan' },
-  { value: '02', label: '02 - Fev' },
-  { value: '03', label: '03 - Mar' },
-  { value: '04', label: '04 - Abr' },
-  { value: '05', label: '05 - Mai' },
-  { value: '06', label: '06 - Jun' },
-  { value: '07', label: '07 - Jul' },
-  { value: '08', label: '08 - Ago' },
-  { value: '09', label: '09 - Set' },
-  { value: '10', label: '10 - Out' },
-  { value: '11', label: '11 - Nov' },
-  { value: '12', label: '12 - Dez' },
+  { value: '01', short: 'Jan' },
+  { value: '02', short: 'Fev' },
+  { value: '03', short: 'Mar' },
+  { value: '04', short: 'Abr' },
+  { value: '05', short: 'Mai' },
+  { value: '06', short: 'Jun' },
+  { value: '07', short: 'Jul' },
+  { value: '08', short: 'Ago' },
+  { value: '09', short: 'Set' },
+  { value: '10', short: 'Out' },
+  { value: '11', short: 'Nov' },
+  { value: '12', short: 'Dez' },
 ] as const;
 
 function normalizeMonthYearValue(val?: string): string {
@@ -258,6 +261,42 @@ function formatMonthYearDisplay(val?: string): string {
   return val;
 }
 
+function serializeMemberFormSnapshot(data: {
+  name: string;
+  birthDate: string;
+  phone: string;
+  joinedAt: string;
+  exitDate: string;
+  isMinister: boolean;
+  primaryRoles: string[];
+  complementaryRoles: string[];
+  vocalClassification: VocalClassification;
+}): string {
+  return JSON.stringify({
+    name: data.name.trim(),
+    birthDate: data.birthDate.trim(),
+    phone: data.phone.trim(),
+    joinedAt: normalizeMonthYearValue(data.joinedAt),
+    exitDate: normalizeMonthYearValue(data.exitDate),
+    isMinister: Boolean(data.isMinister),
+    primaryRoles: [...data.primaryRoles],
+    complementaryRoles: [...data.complementaryRoles],
+    vocalClassification: data.vocalClassification || 'Não definida',
+  });
+}
+
+const EMPTY_MEMBER_FORM_SNAPSHOT = serializeMemberFormSnapshot({
+  name: '',
+  birthDate: '',
+  phone: '',
+  joinedAt: '',
+  exitDate: '',
+  isMinister: false,
+  primaryRoles: [],
+  complementaryRoles: [],
+  vocalClassification: 'Não definida',
+});
+
 function MonthYearSelect({
   value,
   onChange,
@@ -268,68 +307,173 @@ function MonthYearSelect({
   ariaLabelPrefix: string;
 }) {
   const normalized = normalizeMonthYearValue(value);
-  const [selectedYear, selectedMonth] = normalized
+  const [selectedYearStr, selectedMonthStr] = normalized
     ? normalized.split('-')
     : ['', ''];
   const currentYear = new Date().getFullYear();
+  const [isOpen, setIsOpen] = useState(false);
+  const [showYearGrid, setShowYearGrid] = useState(false);
+  const [viewYear, setViewYear] = useState<number>(
+    selectedYearStr ? Number(selectedYearStr) : currentYear
+  );
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (selectedYearStr) {
+      setViewYear(Number(selectedYearStr));
+    }
+  }, [selectedYearStr]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+        setShowYearGrid(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isOpen]);
+
   const minYear = 1970;
   const maxYear = currentYear + 1;
-  const yearSet = new Set<string>();
+  const yearSet = new Set<number>();
   for (let y = maxYear; y >= minYear; y--) {
-    yearSet.add(String(y));
+    yearSet.add(y);
   }
-  if (selectedYear) {
-    yearSet.add(selectedYear);
+  if (selectedYearStr) {
+    yearSet.add(Number(selectedYearStr));
   }
-  const yearOptions = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+  const yearOptions = Array.from(yearSet).sort((a, b) => b - a);
 
-  const handleMonthChange = (nextMonth: string) => {
-    if (!nextMonth) {
-      onChange('');
-      return;
-    }
-    const yearToUse = selectedYear || String(currentYear);
-    onChange(`${yearToUse}-${nextMonth}`);
-  };
-
-  const handleYearChange = (nextYear: string) => {
-    if (!nextYear) {
-      onChange('');
-      return;
-    }
-    const monthToUse =
-      selectedMonth || String(new Date().getMonth() + 1).padStart(2, '0');
-    onChange(`${nextYear}-${monthToUse}`);
-  };
+  const displayValue = normalized ? `${selectedMonthStr}/${selectedYearStr}` : '';
 
   return (
-    <div className="grid grid-cols-2 gap-2">
-      <select
-        aria-label={`Mês - ${ariaLabelPrefix}`}
-        value={selectedMonth}
-        onChange={(e) => handleMonthChange(e.target.value)}
-        className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-cyan-500 text-xs sm:text-sm transition-all cursor-pointer"
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        aria-label={`${ariaLabelPrefix} (mês/ano)`}
+        aria-expanded={isOpen}
+        onClick={() => {
+          setIsOpen((prev) => {
+            const next = !prev;
+            if (next) {
+              setViewYear(
+                selectedYearStr ? Number(selectedYearStr) : currentYear
+              );
+              setShowYearGrid(false);
+            }
+            return next;
+          });
+        }}
+        className={`w-full px-3 py-2 rounded-xl bg-slate-950 border text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-between gap-2 text-left ${
+          isOpen
+            ? 'border-cyan-500'
+            : 'border-slate-800 hover:border-slate-700'
+        }`}
       >
-        <option value="">Mês</option>
-        {MONTH_OPTIONS.map((m) => (
-          <option key={m.value} value={m.value}>
-            {m.label}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label={`Ano - ${ariaLabelPrefix}`}
-        value={selectedYear}
-        onChange={(e) => handleYearChange(e.target.value)}
-        className="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-cyan-500 text-xs sm:text-sm transition-all cursor-pointer"
-      >
-        <option value="">Ano</option>
-        {yearOptions.map((y) => (
-          <option key={y} value={y}>
-            {y}
-          </option>
-        ))}
-      </select>
+        <span
+          className={
+            displayValue ? 'text-white tabular-nums' : 'text-slate-500'
+          }
+        >
+          {displayValue || 'MM/AAAA'}
+        </span>
+        <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+      </button>
+
+      {isOpen && (
+        <div className="absolute left-0 right-0 sm:w-64 mt-1.5 z-30 p-3 rounded-xl bg-slate-900 border border-slate-700 shadow-2xl space-y-2.5 animate-in fade-in">
+          {/* Cabeçalho de ano */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setViewYear((y) => Math.max(minYear, y - 1))}
+              aria-label="Ano anterior"
+              className="p-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowYearGrid((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-slate-800 text-white font-bold text-xs sm:text-sm tabular-nums transition-colors cursor-pointer"
+            >
+              <span>{viewYear}</span>
+              {showYearGrid ? (
+                <ChevronUp className="w-3.5 h-3.5 text-cyan-400" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 text-cyan-400" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setViewYear((y) => Math.min(maxYear, y + 1))}
+              aria-label="Próximo ano"
+              className="p-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          {showYearGrid ? (
+            <div className="grid grid-cols-4 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
+              {yearOptions.map((y) => {
+                const isSelectedYear = y === viewYear;
+                return (
+                  <button
+                    key={y}
+                    type="button"
+                    onClick={() => {
+                      setViewYear(y);
+                      setShowYearGrid(false);
+                    }}
+                    className={`py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                      isSelectedYear
+                        ? 'bg-cyan-600 text-white font-bold'
+                        : 'bg-slate-800/50 hover:bg-slate-700 text-slate-300'
+                    }`}
+                  >
+                    {y}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-1.5">
+              {MONTH_OPTIONS.map((m) => {
+                const isSelected =
+                  selectedYearStr === String(viewYear) &&
+                  selectedMonthStr === m.value;
+                return (
+                  <button
+                    key={m.value}
+                    type="button"
+                    onClick={() => {
+                      onChange(`${viewYear}-${m.value}`);
+                      setIsOpen(false);
+                      setShowYearGrid(false);
+                    }}
+                    className={`py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-cyan-600 text-white font-bold'
+                        : 'bg-slate-800/50 hover:bg-slate-700 text-slate-300'
+                    }`}
+                  >
+                    {m.short}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -490,6 +634,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     'pessoas' | 'historico'
   >('pessoas');
   const [showMemberExitConfirm, setShowMemberExitConfirm] = useState(false);
+  const [memberFormInitialSnapshot, setMemberFormInitialSnapshot] = useState<string>(
+    EMPTY_MEMBER_FORM_SNAPSHOT
+  );
   const [pendingPermanentDelete, setPendingPermanentDelete] = useState<
     | { type: 'member'; member: MinistryMember }
     | { type: 'member_vocal_eval'; member: MinistryMember }
@@ -736,6 +883,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     });
   };
 
+  const hasMemberFormChanges = useMemo(() => {
+    const currentSnapshot = serializeMemberFormSnapshot({
+      name: memberName,
+      birthDate: memberBirthDate,
+      phone: memberPhone,
+      joinedAt: memberJoinedAt,
+      exitDate: memberExitDate,
+      isMinister: memberIsMinister,
+      primaryRoles: memberPrimaryRoles,
+      complementaryRoles: memberComplementaryRoles,
+      vocalClassification: memberVocalClassification,
+    });
+    return currentSnapshot !== memberFormInitialSnapshot;
+  }, [
+    memberName,
+    memberBirthDate,
+    memberPhone,
+    memberJoinedAt,
+    memberExitDate,
+    memberIsMinister,
+    memberPrimaryRoles,
+    memberComplementaryRoles,
+    memberVocalClassification,
+    memberFormInitialSnapshot,
+  ]);
+
   const handleResetMemberForm = () => {
     setEditingMemberId(null);
     setMemberName('');
@@ -747,6 +920,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     setMemberPrimaryRoles([]);
     setMemberComplementaryRoles([]);
     setMemberVocalClassification('Não definida');
+    setMemberFormInitialSnapshot(EMPTY_MEMBER_FORM_SNAPSHOT);
     setMemberFeedback(null);
     setShowMemberExitConfirm(false);
   };
@@ -767,6 +941,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     }
   }, [ministryNewMemberTrigger]);
 
+  const handleDiscardMemberChanges = () => {
+    setShowMemberExitConfirm(false);
+    handleResetMemberForm();
+    setActiveTab(memberFormReturnTab);
+  };
+
+  const handleRequestCloseMemberForm = () => {
+    if (isSavingMember) return;
+    if (!hasMemberFormChanges) {
+      handleDiscardMemberChanges();
+      return;
+    }
+    setShowMemberExitConfirm(true);
+  };
+
   useEffect(() => {
     if (!pendingPermanentDelete && activeTab !== 'incluir_cadastro') return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -781,14 +970,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       if (activeTab === 'incluir_cadastro') {
         if (showMemberExitConfirm) {
           setShowMemberExitConfirm(false);
-        } else {
-          setShowMemberExitConfirm(true);
+        } else if (!isSavingMember) {
+          if (!hasMemberFormChanges) {
+            handleDiscardMemberChanges();
+          } else {
+            setShowMemberExitConfirm(true);
+          }
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeTab, showMemberExitConfirm, pendingPermanentDelete, isDeletingPermanent]);
+  }, [
+    activeTab,
+    showMemberExitConfirm,
+    pendingPermanentDelete,
+    isDeletingPermanent,
+    isSavingMember,
+    hasMemberFormChanges,
+    memberFormReturnTab,
+  ]);
 
   const handleOpenNewMemberTab = () => {
     if (activeTab === 'historico') {
@@ -798,17 +999,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     }
     handleResetMemberForm();
     setActiveTab('incluir_cadastro');
-  };
-
-  const handleRequestCloseMemberForm = () => {
-    if (isSavingMember) return;
-    setShowMemberExitConfirm(true);
-  };
-
-  const handleDiscardMemberChanges = () => {
-    setShowMemberExitConfirm(false);
-    handleResetMemberForm();
-    setActiveTab(memberFormReturnTab);
   };
 
   const saveMemberRecord = async (): Promise<boolean> => {
@@ -916,10 +1106,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       );
       handleResetMemberForm();
       setActiveTab(trimmedExitDate ? 'historico' : 'pessoas');
-      setMemberFeedback({
-        type: 'success',
-        text: `Cadastro de "${record.name}" salvo com sucesso!`,
-      });
       return true;
     } catch {
       setMemberFeedback({
@@ -987,17 +1173,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   const handleEditMember = (member: MinistryMember) => {
     const currentEval = getMemberVocalEvaluation(member);
     const roleStruct = getMemberRoleStructure(member);
+    const initialName = member.name || '';
+    const initialBirthDate = member.birthDate || '';
+    const initialPhone = member.phone || '';
+    const initialJoinedAt = normalizeMonthYearValue(member.joinedAt);
+    const initialExitDate = normalizeMonthYearValue(member.exitDate);
+    const initialVocalClassification: VocalClassification =
+      currentEval?.classification || 'Não definida';
+
     setMemberFormReturnTab(member.exitDate ? 'historico' : 'pessoas');
     setEditingMemberId(member.id);
-    setMemberName(member.name || '');
-    setMemberBirthDate(member.birthDate || '');
-    setMemberPhone(member.phone || '');
-    setMemberJoinedAt(normalizeMonthYearValue(member.joinedAt));
-    setMemberExitDate(normalizeMonthYearValue(member.exitDate));
+    setMemberName(initialName);
+    setMemberBirthDate(initialBirthDate);
+    setMemberPhone(initialPhone);
+    setMemberJoinedAt(initialJoinedAt);
+    setMemberExitDate(initialExitDate);
     setMemberIsMinister(roleStruct.isMinister);
     setMemberPrimaryRoles(roleStruct.primaryRoles);
     setMemberComplementaryRoles(roleStruct.complementaryRoles);
-    setMemberVocalClassification(currentEval?.classification || 'Não definida');
+    setMemberVocalClassification(initialVocalClassification);
+    setMemberFormInitialSnapshot(
+      serializeMemberFormSnapshot({
+        name: initialName,
+        birthDate: initialBirthDate,
+        phone: initialPhone,
+        joinedAt: initialJoinedAt,
+        exitDate: initialExitDate,
+        isMinister: roleStruct.isMinister,
+        primaryRoles: roleStruct.primaryRoles,
+        complementaryRoles: roleStruct.complementaryRoles,
+        vocalClassification: initialVocalClassification,
+      })
+    );
     setMemberFeedback(null);
     setShowMemberExitConfirm(false);
     setActiveTab('incluir_cadastro');
@@ -1027,10 +1234,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       }
       handleResetMemberForm();
       setActiveTab(member.exitDate ? 'historico' : 'pessoas');
-      setMemberFeedback({
-        type: 'success',
-        text: `Cadastro de "${member.name}" excluído com sucesso.`,
-      });
     } catch {
       setMemberFeedback({
         type: 'error',
@@ -1196,31 +1399,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     const activeMembers = members.filter((m) => !m.exitDate);
     const historyCount = members.length - activeMembers.length;
 
+    const calcAverage = (list: number[]): number | null =>
+      list.length > 0
+        ? list.reduce((acc, n) => acc + n, 0) / list.length
+        : null;
+
+    const calcMedian = (list: number[]): number | null => {
+      if (list.length === 0) return null;
+      const mid = Math.floor(list.length / 2);
+      return list.length % 2 === 1
+        ? list[mid]
+        : (list[mid - 1] + list[mid]) / 2;
+    };
+
     const tenureMonthsList = activeMembers
       .map((m) => getMinistryTenureMonths(m.joinedAt))
       .filter((val): val is number => val !== null)
       .sort((a, b) => a - b);
 
-    const averageTenureMonths =
-      tenureMonthsList.length > 0
-        ? tenureMonthsList.reduce((acc, n) => acc + n, 0) /
-          tenureMonthsList.length
-        : null;
+    const allTenureMonthsList = members
+      .map((m) => getMinistryTenureMonths(m.joinedAt, m.exitDate))
+      .filter((val): val is number => val !== null)
+      .sort((a, b) => a - b);
 
-    let medianTenureMonths: number | null = null;
-    if (tenureMonthsList.length > 0) {
-      const mid = Math.floor(tenureMonthsList.length / 2);
-      medianTenureMonths =
-        tenureMonthsList.length % 2 === 1
-          ? tenureMonthsList[mid]
-          : (tenureMonthsList[mid - 1] + tenureMonthsList[mid]) / 2;
-    }
+    const averageTenureMonths = calcAverage(tenureMonthsList);
+    const medianTenureMonths = calcMedian(tenureMonthsList);
+
+    const allAverageTenureMonths = calcAverage(allTenureMonthsList);
+    const allMedianTenureMonths = calcMedian(allTenureMonthsList);
 
     const minTenureMonths =
-      tenureMonthsList.length > 0 ? tenureMonthsList[0] : null;
+      allTenureMonthsList.length > 0 ? allTenureMonthsList[0] : null;
     const maxTenureMonths =
-      tenureMonthsList.length > 0
-        ? tenureMonthsList[tenureMonthsList.length - 1]
+      allTenureMonthsList.length > 0
+        ? allTenureMonthsList[allTenureMonthsList.length - 1]
         : null;
 
     const calcPositionPercent = (val: number | null): number => {
@@ -1262,15 +1474,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     return {
       activeCount: activeMembers.length,
       historyCount,
+      totalCount: members.length,
       activeSharePercent,
       tenureSampleCount: tenureMonthsList.length,
+      allTenureSampleCount: allTenureMonthsList.length,
       averageTenureLabel:
         averageTenureMonths !== null
           ? formatMonthsDuration(averageTenureMonths)
           : null,
+      allAverageTenureLabel:
+        allAverageTenureMonths !== null
+          ? formatMonthsDuration(allAverageTenureMonths)
+          : null,
       medianTenureLabel:
         medianTenureMonths !== null
           ? formatMonthsDuration(medianTenureMonths)
+          : null,
+      allMedianTenureLabel:
+        allMedianTenureMonths !== null
+          ? formatMonthsDuration(allMedianTenureMonths)
           : null,
       minTenureLabel:
         minTenureMonths !== null
@@ -1644,11 +1866,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     ) {
       handleResetForm();
     }
-
-    setMemberFeedback({
-      type: 'success',
-      text: `Avaliação vocal de "${member.name}" excluída com sucesso.`,
-    });
   };
 
   const renderMemberSavedVocalEvaluation = (
@@ -1924,16 +2141,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         }));
         setEvaluatingMemberId(null);
         setActiveTab(targetMember.exitDate ? 'historico' : 'pessoas');
-        setMemberFeedback({
-          type: 'success',
-          text: `Avaliação vocal de "${targetMember.name}" salva com sucesso!`,
-        });
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
-        setFeedbackMsg({
-          type: 'success',
-          text: `Ficha de Avaliação de "${record.name}" salva com sucesso!`,
-        });
       }
     } catch {
       setFeedbackMsg({
@@ -1998,15 +2206,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         [targetMember.id]: 'avaliacoes',
       }));
       setActiveTab(targetMember.exitDate ? 'historico' : 'pessoas');
-      setMemberFeedback({
-        type: 'success',
-        text: `Avaliação vocal de "${targetMember.name}" excluída com sucesso.`,
-      });
-    } else {
-      setFeedbackMsg({
-        type: 'success',
-        text: 'Avaliação vocal excluída com sucesso.',
-      });
     }
   };
 
@@ -2100,10 +2299,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       prev.map((m) => (m.id === target.id ? updated : m))
     );
     setVisiblePasswords((prev) => ({ ...prev, [target.id]: true }));
-    setConfigFeedback({
-      type: 'success',
-      text: `Perfil "${getAccessRoleLabel(configAccessRole)}" e credenciais de "${target.name}" salvos com sucesso!`,
-    });
+    setConfigFeedback(null);
   };
 
   const handleQuickUpdateMemberRole = async (
@@ -2133,10 +2329,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       setConfigUsername(updated.username || '');
       setConfigPassword(updated.password || '');
     }
-    setConfigFeedback({
-      type: 'success',
-      text: `Perfil de "${member.name}" atualizado para ${getAccessRoleLabel(nextRole)}.`,
-    });
+    setConfigFeedback(null);
   };
 
   const handleQuickGenerateMemberCredentials = async (
@@ -2167,10 +2360,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       setConfigUsername(nextUsername);
       setConfigPassword(nextPassword);
     }
-    setConfigFeedback({
-      type: 'success',
-      text: `Usuário (${nextUsername}) e nova senha gerados para "${member.name}".`,
-    });
+    setConfigFeedback(null);
   };
 
   const handleGenerateAllUsersCredentials = async (
@@ -2232,10 +2422,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         }
       }
 
-      setConfigFeedback({
-        type: 'success',
-        text: `Usuários e senhas gerados e salvos para todos os ${updatedList.length} integrantes cadastrados!`,
-      });
+      setConfigFeedback(null);
     } catch {
       setConfigFeedback({
         type: 'error',
@@ -2355,8 +2542,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               </div>
             </button>
 
-            {/* Card 2: Média de tempo de ministério */}
-            <article className="qhall-kpi-card group relative overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5">
+            {/* Card 2: Média de tempo de ministério (Ativos vs Total) */}
+            <article className="qhall-kpi-card group relative overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5">
               <div
                 aria-hidden="true"
                 className="qhall-kpi-top-line pointer-events-none absolute inset-x-6 top-0 h-px opacity-75 group-hover:opacity-100 transition-opacity duration-200"
@@ -2373,29 +2560,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <Clock className="qhall-kpi-icon w-4 h-4 shrink-0" />
               </div>
 
-              <div className="relative">
-                <div className="qhall-kpi-value text-lg sm:text-2xl font-extrabold tabular-nums tracking-tight leading-tight">
-                  {dashboardStats.averageTenureLabel ?? '—'}
+              <div className="relative space-y-2">
+                <div className="space-y-0.5">
+                  <span className="qhall-kpi-sub block text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide">
+                    Ativos
+                  </span>
+                  <div className="qhall-kpi-value text-base sm:text-xl font-extrabold tabular-nums tracking-tight leading-tight">
+                    {dashboardStats.averageTenureLabel ?? '—'}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-800/70 space-y-0.5">
+                  <span className="qhall-kpi-sub block text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide">
+                    Total (ativos + hist.)
+                  </span>
+                  <div className="qhall-kpi-value-accent text-base sm:text-xl font-extrabold tabular-nums tracking-tight leading-tight">
+                    {dashboardStats.allAverageTenureLabel ?? '—'}
+                  </div>
                 </div>
               </div>
 
-              <div className="relative space-y-2">
-                <div className="qhall-kpi-track relative w-full h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="qhall-kpi-fill h-full rounded-full transition-all duration-500"
-                    style={{ width: `${dashboardStats.averagePositionPercent}%` }}
-                  />
-                </div>
+              <div className="relative">
                 <p className="qhall-kpi-sub text-[11px] sm:text-xs leading-snug tabular-nums truncate">
-                  {dashboardStats.tenureSampleCount > 0
-                    ? `Base: ${dashboardStats.tenureSampleCount} de ${dashboardStats.activeCount} com ingresso`
+                  {dashboardStats.allTenureSampleCount > 0
+                    ? `Base: ${dashboardStats.tenureSampleCount} ativos · ${dashboardStats.allTenureSampleCount} total`
                     : 'Sem data de ingresso'}
                 </p>
               </div>
             </article>
 
-            {/* Card 3: Mediana de tempo de ministério */}
-            <article className="qhall-kpi-card group relative overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all duration-200 hover:-translate-y-0.5">
+            {/* Card 3: Mediana de tempo de ministério (Ativos vs Total) */}
+            <article className="qhall-kpi-card group relative overflow-hidden rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5">
               <div
                 aria-hidden="true"
                 className="qhall-kpi-top-line pointer-events-none absolute inset-x-6 top-0 h-px opacity-75 group-hover:opacity-100 transition-opacity duration-200"
@@ -2412,19 +2607,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 <TrendingUp className="qhall-kpi-icon w-4 h-4 shrink-0" />
               </div>
 
-              <div className="relative">
-                <div className="qhall-kpi-value text-lg sm:text-2xl font-extrabold tabular-nums tracking-tight leading-tight">
-                  {dashboardStats.medianTenureLabel ?? '—'}
+              <div className="relative space-y-2">
+                <div className="space-y-0.5">
+                  <span className="qhall-kpi-sub block text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide">
+                    Ativos
+                  </span>
+                  <div className="qhall-kpi-value text-base sm:text-xl font-extrabold tabular-nums tracking-tight leading-tight">
+                    {dashboardStats.medianTenureLabel ?? '—'}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-800/70 space-y-0.5">
+                  <span className="qhall-kpi-sub block text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide">
+                    Total (ativos + hist.)
+                  </span>
+                  <div className="qhall-kpi-value-accent text-base sm:text-xl font-extrabold tabular-nums tracking-tight leading-tight">
+                    {dashboardStats.allMedianTenureLabel ?? '—'}
+                  </div>
                 </div>
               </div>
 
-              <div className="relative space-y-2">
-                <div className="qhall-kpi-track relative w-full h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="qhall-kpi-fill h-full rounded-full transition-all duration-500"
-                    style={{ width: `${dashboardStats.medianPositionPercent}%` }}
-                  />
-                </div>
+              <div className="relative">
                 <p className="qhall-kpi-sub text-[11px] sm:text-xs leading-snug tabular-nums truncate">
                   {dashboardStats.minTenureLabel && dashboardStats.maxTenureLabel ? (
                     <>
@@ -2546,17 +2749,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         (activeTab === 'incluir_cadastro' &&
           memberFormReturnTab === 'pessoas')) && (
         <div className="space-y-6">
-          {/* Alerta de Feedback após salvar */}
-          {memberFeedback && (
-            <div
-              className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
-                memberFeedback.type === 'success'
-                  ? 'bg-cyan-500/10 border-cyan-500/35 text-cyan-300'
-                  : 'bg-rose-500/10 border-rose-500/35 text-rose-300'
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{memberFeedback.text}</span>
+          {/* Alerta de Erro */}
+          {memberFeedback?.type === 'error' && (
+            <div className="p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2.5 bg-rose-500/10 border-rose-500/35 text-rose-300">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{memberFeedback.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMemberFeedback(null)}
+                aria-label="Fechar alerta"
+                className="p-1 rounded-lg hover:bg-rose-500/15 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 
@@ -2895,17 +3102,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         (activeTab === 'incluir_cadastro' &&
           memberFormReturnTab === 'historico')) && (
         <div className="space-y-6">
-          {/* Alerta de Feedback após salvar ou excluir */}
-          {memberFeedback && (
-            <div
-              className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
-                memberFeedback.type === 'success'
-                  ? 'bg-cyan-500/10 border-cyan-500/35 text-cyan-300'
-                  : 'bg-rose-500/10 border-rose-500/35 text-rose-300'
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{memberFeedback.text}</span>
+          {/* Alerta de Erro */}
+          {memberFeedback?.type === 'error' && (
+            <div className="p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2.5 bg-rose-500/10 border-rose-500/35 text-rose-300">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{memberFeedback.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMemberFeedback(null)}
+                aria-label="Fechar alerta"
+                className="p-1 rounded-lg hover:bg-rose-500/15 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 
@@ -3328,17 +3539,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               </div>
             </div>
 
-            {/* Alerta de Feedback */}
-            {memberFeedback && (
-              <div
-                className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
-                  memberFeedback.type === 'success'
-                    ? 'bg-cyan-500/10 border-cyan-500/35 text-cyan-300'
-                    : 'bg-rose-500/10 border-rose-500/35 text-rose-300'
-                }`}
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{memberFeedback.text}</span>
+            {/* Alerta de Erro */}
+            {memberFeedback?.type === 'error' && (
+              <div className="p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2.5 bg-rose-500/10 border-rose-500/35 text-rose-300">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{memberFeedback.text}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMemberFeedback(null)}
+                  aria-label="Fechar alerta"
+                  className="p-1 rounded-lg hover:bg-rose-500/15 transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
             )}
 
@@ -3731,17 +3946,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               </div>
             </div>
 
-            {/* Feedback Alert */}
-            {feedbackMsg && (
-              <div
-                className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
-                  feedbackMsg.type === 'success'
-                    ? 'bg-cyan-500/10 border-cyan-500/35 text-cyan-300'
-                    : 'bg-rose-500/10 border-rose-500/35 text-rose-300'
-                }`}
-              >
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{feedbackMsg.text}</span>
+            {/* Feedback Error Alert */}
+            {feedbackMsg?.type === 'error' && (
+              <div className="p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2.5 bg-rose-500/10 border-rose-500/35 text-rose-300">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{feedbackMsg.text}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFeedbackMsg(null)}
+                  aria-label="Fechar alerta"
+                  className="p-1 rounded-lg hover:bg-rose-500/15 transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
             )}
 
@@ -4085,6 +4304,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             </div>
           )}
         </div>
+      )}
+
+      {/* ==========================================================================
+          ABA: EQUIPAMENTOS DO MINISTÉRIO DE LOUVOR
+          ========================================================================== */}
+      {activeTab === 'equipamentos' && (
+        <EquipmentTab isMinistryAdmin={isMinistryAdmin} />
       )}
 
       {/* ==========================================================================
@@ -4809,17 +5035,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             </div>
           </div>
 
-          {/* Alerta de Feedback das Configurações */}
-          {configFeedback && (
-            <div
-              className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center gap-2.5 ${
-                configFeedback.type === 'success'
-                  ? 'bg-cyan-500/10 border-cyan-500/35 text-cyan-300'
-                  : 'bg-rose-500/10 border-rose-500/35 text-rose-300'
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{configFeedback.text}</span>
+          {/* Alerta de Erro das Configurações */}
+          {configFeedback?.type === 'error' && (
+            <div className="p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2.5 bg-rose-500/10 border-rose-500/35 text-rose-300">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{configFeedback.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfigFeedback(null)}
+                aria-label="Fechar alerta"
+                className="p-1 rounded-lg hover:bg-rose-500/15 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 

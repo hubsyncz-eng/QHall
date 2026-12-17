@@ -188,6 +188,32 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "name", "createdAt"]
+    },
+    "MinistryEquipment": {
+      "title": "MinistryEquipment",
+      "description": "Inventário de equipamentos do Ministério de Louvor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "maxLength": 200 },
+        "category": {
+          "type": "string",
+          "enum": ["Microfones", "Instrumentos", "Áudio / Mesa", "Cabos e Conectores", "Monitoramento", "Acessórios", "Outros"]
+        },
+        "brandModel": { "type": "string", "maxLength": 200 },
+        "quantity": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["Em uso", "Reserva", "Manutenção", "Inativo"]
+        },
+        "location": { "type": "string", "maxLength": 150 },
+        "serialNumber": { "type": "string", "maxLength": 100 },
+        "purchaseDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "quantity", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -222,6 +248,10 @@
     "/ministry_members/{memberId}": {
       "schema": { "$ref": "#/entities/MinistryMember" },
       "description": "Cadastro de pessoas e integrantes do Ministério de Louvor"
+    },
+    "/ministry_equipments/{equipmentId}": {
+      "schema": { "$ref": "#/entities/MinistryEquipment" },
+      "description": "Cadastro e controle de equipamentos do Ministério de Louvor"
     }
   }
 }

@@ -45,9 +45,35 @@ service cloud.firestore {
       allow get, create, update, delete: if isValidId(evalId);
     }
 
+    function isValidEquipment(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'quantity', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'category', 'brandModel', 'quantity', 'status',
+          'location', 'serialNumber', 'purchaseDate', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+        data.category is string && data.category.size() > 0 && data.category.size() <= 60 &&
+        data.quantity is number && data.quantity >= 0 && data.quantity <= 10000 &&
+        data.status is string && data.status.size() > 0 && data.status.size() <= 40 &&
+        (!('brandModel' in data) || (data.brandModel is string && data.brandModel.size() <= 200)) &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 150)) &&
+        (!('serialNumber' in data) || (data.serialNumber is string && data.serialNumber.size() <= 100)) &&
+        (!('purchaseDate' in data) || (data.purchaseDate is string && data.purchaseDate.size() <= 20)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        data.createdAt is string && data.createdAt.size() <= 60 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 60));
+    }
+
     match /ministry_members/{memberId} {
       allow list: if true;
       allow get, create, update, delete: if isValidId(memberId);
+    }
+
+    match /ministry_equipments/{equipmentId} {
+      allow list: if true;
+      allow get, delete: if isValidId(equipmentId);
+      allow create, update: if isValidId(equipmentId) && isValidEquipment(request.resource.data);
     }
 
     match /test/{docId} {

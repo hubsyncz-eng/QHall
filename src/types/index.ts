@@ -261,4 +261,34 @@ export interface MinistryMember {
   updatedAt: string;
 }
 
+export type EquipmentCategory =
+  | 'Microfones'
+  | 'Instrumentos'
+  | 'Áudio / Mesa'
+  | 'Cabos e Conectores'
+  | 'Monitoramento'
+  | 'Acessórios'
+  | 'Outros';
+
+export type EquipmentStatus =
+  | 'Em uso'
+  | 'Reserva'
+  | 'Manutenção'
+  | 'Inativo';
+
+export interface MinistryEquipment {
+  id: string;
+  name: string;
+  category: EquipmentCategory;
+  brandModel?: string;
+  quantity: number;
+  status: EquipmentStatus;
+  location?: string;
+  serialNumber?: string;
+  purchaseDate?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 
