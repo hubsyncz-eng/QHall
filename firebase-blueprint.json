@@ -162,6 +162,39 @@
       },
       "required": ["id", "name", "classification", "createdAt"]
     },
+    "DrumEvaluation": {
+      "title": "DrumEvaluation",
+      "description": "Ficha de Avaliação Técnica — Bateristas — Ministério de Louvor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "scores": { "type": "object" },
+        "notes": { "type": "object" },
+        "averageScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "createdAt"]
+    },
+    "InstrumentEvaluation": {
+      "title": "InstrumentEvaluation",
+      "description": "Ficha de Avaliação Técnica — Instrumentistas — Ministério de Louvor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "instrument": { "type": "string", "maxLength": 80 },
+        "scores": { "type": "object" },
+        "notes": { "type": "object" },
+        "averageScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "createdAt"]
+    },
     "MinistryMember": {
       "title": "MinistryMember",
       "description": "Cadastro de pessoas do Ministério de Louvor",
@@ -173,6 +206,7 @@
         "phone": { "type": "string", "maxLength": 40 },
         "joinedAt": { "type": "string", "maxLength": 40 },
         "exitDate": { "type": "string", "maxLength": 40 },
+        "reentryPeriods": { "type": "array" },
         "roles": { "type": "string", "maxLength": 500 },
         "isMinister": { "type": "boolean" },
         "primaryRoles": { "type": "array" },
@@ -184,6 +218,8 @@
         "username": { "type": "string", "maxLength": 100 },
         "password": { "type": "string", "maxLength": 100 },
         "vocalEvaluation": { "type": "object" },
+        "drumEvaluation": { "type": "object" },
+        "instrumentEvaluation": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -244,6 +280,14 @@
     "/vocal_evaluations/{evalId}": {
       "schema": { "$ref": "#/entities/VocalEvaluation" },
       "description": "Fichas de avaliação técnica vocal do Ministério de Louvor"
+    },
+    "/drum_evaluations/{evalId}": {
+      "schema": { "$ref": "#/entities/DrumEvaluation" },
+      "description": "Fichas de avaliação técnica de bateristas do Ministério de Louvor"
+    },
+    "/instrument_evaluations/{evalId}": {
+      "schema": { "$ref": "#/entities/InstrumentEvaluation" },
+      "description": "Fichas de avaliação técnica de instrumentistas do Ministério de Louvor"
     },
     "/ministry_members/{memberId}": {
       "schema": { "$ref": "#/entities/MinistryMember" },

@@ -5,7 +5,12 @@ import {
   VocalClassification,
   VocalEvaluation,
   MemberVocalEvaluationData,
+  DrumEvaluation,
+  MemberDrumEvaluationData,
+  InstrumentEvaluation,
+  MemberInstrumentEvaluationData,
   MinistryMember,
+  MinistryMemberPeriod,
   MinistryAccessRole,
 } from '../types/index.ts';
 import { useRealtime } from '../context/RealtimeContext.tsx';
@@ -51,8 +56,7 @@ import {
   Clock,
   TrendingUp,
   ArrowUpRight,
-  Download,
-  Printer,
+  Plus,
   X,
 } from 'lucide-react';
 import {
@@ -61,6 +65,11 @@ import {
   BaixoIcon,
 } from './MinistryRoleIcons.tsx';
 import { EquipmentTab } from './EquipmentTab.tsx';
+import { DrumEvaluationTab, DRUM_CRITERIA } from './DrumEvaluationTab.tsx';
+import {
+  InstrumentEvaluationTab,
+  INSTRUMENT_CRITERIA,
+} from './InstrumentEvaluationTab.tsx';
 
 interface AdminDashboardProps {
   onOpenAgencyRegisterModal?: () => void;
@@ -261,12 +270,47 @@ function formatMonthYearDisplay(val?: string): string {
   return val;
 }
 
+function normalizeReentryPeriods(
+  periods?: MinistryMemberPeriod[]
+): MinistryMemberPeriod[] {
+  if (!Array.isArray(periods)) return [];
+  return periods
+    .map((p) => {
+      const joinedAt = normalizeMonthYearValue(p?.joinedAt);
+      const exitDate = normalizeMonthYearValue(p?.exitDate);
+      return exitDate ? { joinedAt, exitDate } : { joinedAt };
+    })
+    .filter((p) => Boolean(p.joinedAt || p.exitDate));
+}
+
+function getMemberValidReentries(member: MinistryMember): MinistryMemberPeriod[] {
+  return normalizeReentryPeriods(member.reentryPeriods);
+}
+
+function isMemberHistory(member: MinistryMember): boolean {
+  const reentries = getMemberValidReentries(member);
+  if (reentries.length > 0) {
+    const lastPeriod = reentries[reentries.length - 1];
+    return Boolean(normalizeMonthYearValue(lastPeriod.exitDate));
+  }
+  return Boolean(normalizeMonthYearValue(member.exitDate));
+}
+
+function getMemberLatestExitDate(member: MinistryMember): string {
+  const reentries = getMemberValidReentries(member);
+  if (reentries.length > 0) {
+    return normalizeMonthYearValue(reentries[reentries.length - 1].exitDate);
+  }
+  return normalizeMonthYearValue(member.exitDate);
+}
+
 function serializeMemberFormSnapshot(data: {
   name: string;
   birthDate: string;
   phone: string;
   joinedAt: string;
   exitDate: string;
+  reentryPeriods: MinistryMemberPeriod[];
   isMinister: boolean;
   primaryRoles: string[];
   complementaryRoles: string[];
@@ -278,6 +322,7 @@ function serializeMemberFormSnapshot(data: {
     phone: data.phone.trim(),
     joinedAt: normalizeMonthYearValue(data.joinedAt),
     exitDate: normalizeMonthYearValue(data.exitDate),
+    reentryPeriods: normalizeReentryPeriods(data.reentryPeriods),
     isMinister: Boolean(data.isMinister),
     primaryRoles: [...data.primaryRoles],
     complementaryRoles: [...data.complementaryRoles],
@@ -291,6 +336,7 @@ const EMPTY_MEMBER_FORM_SNAPSHOT = serializeMemberFormSnapshot({
   phone: '',
   joinedAt: '',
   exitDate: '',
+  reentryPeriods: [],
   isMinister: false,
   primaryRoles: [],
   complementaryRoles: [],
@@ -550,6 +596,38 @@ function formatMinistryTenure(joinedAt?: string, exitDate?: string): string | nu
   return formatMonthsDuration(totalMonths);
 }
 
+function getMemberTotalTenureMonths(member: MinistryMember): number | null {
+  const periods: MinistryMemberPeriod[] = [];
+  if (normalizeMonthYearValue(member.joinedAt)) {
+    periods.push({
+      joinedAt: member.joinedAt,
+      exitDate: member.exitDate,
+    });
+  }
+  for (const p of getMemberValidReentries(member)) {
+    if (normalizeMonthYearValue(p.joinedAt)) {
+      periods.push(p);
+    }
+  }
+  if (periods.length === 0) return null;
+  let total = 0;
+  let counted = 0;
+  for (const p of periods) {
+    const months = getMinistryTenureMonths(p.joinedAt, p.exitDate);
+    if (months !== null) {
+      total += months;
+      counted += 1;
+    }
+  }
+  return counted > 0 ? total : null;
+}
+
+function formatMemberTotalTenure(member: MinistryMember): string | null {
+  const totalMonths = getMemberTotalTenureMonths(member);
+  if (totalMonths === null) return null;
+  return formatMonthsDuration(totalMonths);
+}
+
 function buildUsernameBase(fullName: string): string {
   const normalized = (fullName || '')
     .normalize('NFD')
@@ -599,6 +677,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     setMinistryActiveView: setActiveTab,
     ministryMemberSearch: memberSearch,
     ministryNewMemberTrigger,
+    ministrySelectedEvaluationType,
+    setMinistrySelectedEvaluationType,
+    ministryNewEvaluationTrigger,
+    ministryEvaluationSubView,
+    setMinistryEvaluationSubView,
+    setMinistryDrumEvaluationSubView,
+    setMinistryInstrumentEvaluationSubView,
+    ministryReportStatusFilter: reportStatusFilter,
+    setMinistryReportStatusFilter: setReportStatusFilter,
   } = useRealtime();
 
   const isMinistryAdmin =
@@ -614,6 +701,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   const [memberPhone, setMemberPhone] = useState('');
   const [memberJoinedAt, setMemberJoinedAt] = useState('');
   const [memberExitDate, setMemberExitDate] = useState('');
+  const [memberReentryPeriods, setMemberReentryPeriods] = useState<
+    MinistryMemberPeriod[]
+  >([]);
   const [memberIsMinister, setMemberIsMinister] = useState(false);
   const [memberPrimaryRoles, setMemberPrimaryRoles] = useState<string[]>([]);
   const [memberComplementaryRoles, setMemberComplementaryRoles] = useState<
@@ -641,11 +731,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     | { type: 'member'; member: MinistryMember }
     | { type: 'member_vocal_eval'; member: MinistryMember }
     | { type: 'evaluation'; evaluationId: string; label: string }
+    | { type: 'member_drum_eval'; member: MinistryMember }
+    | { type: 'drum_evaluation'; evaluationId: string; label: string }
+    | { type: 'member_instrument_eval'; member: MinistryMember }
+    | { type: 'instrument_evaluation'; evaluationId: string; label: string }
     | null
   >(null);
   const [isDeletingPermanent, setIsDeletingPermanent] = useState(false);
 
   // --- ABA AVALIAÇÃO VOCAL STATE ---
+  const isEvaluationFormOpen = ministryEvaluationSubView === 'form';
   const [evaluatingMemberId, setEvaluatingMemberId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -662,6 +757,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   const [showCriteriaValidationError, setShowCriteriaValidationError] =
     useState(false);
 
+  // --- ABA AVALIAÇÃO BATERIA STATE ---
+  const [savedDrumEvaluations, setSavedDrumEvaluations] = useState<
+    DrumEvaluation[]
+  >([]);
+  const [drumMemberToEvaluate, setDrumMemberToEvaluate] =
+    useState<MinistryMember | null>(null);
+  const [deletedDrumEvalSignal, setDeletedDrumEvalSignal] = useState<
+    string | null
+  >(null);
+
+  // --- ABA AVALIAÇÃO INSTRUMENTISTAS STATE ---
+  const [savedInstrumentEvaluations, setSavedInstrumentEvaluations] = useState<
+    InstrumentEvaluation[]
+  >([]);
+  const [instrumentMemberToEvaluate, setInstrumentMemberToEvaluate] =
+    useState<MinistryMember | null>(null);
+  const [deletedInstrumentEvalSignal, setDeletedInstrumentEvalSignal] =
+    useState<string | null>(null);
+
   // --- ABA CONFIGURAÇÕES (PERFIS DE ACESSO, USUÁRIOS E SENHAS) STATE ---
   const [selectedConfigMemberId, setSelectedConfigMemberId] = useState<string>('');
   const [configAccessRole, setConfigAccessRole] =
@@ -677,9 +791,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   } | null>(null);
 
   // --- ABA RELATÓRIOS (EXCLUSIVA DO ADMINISTRADOR) STATE ---
-  const [reportStatusFilter, setReportStatusFilter] = useState<
-    'active' | 'history' | 'all'
-  >('active');
   const [reportRoleDistributionMode, setReportRoleDistributionMode] = useState<
     'primary' | 'all'
   >('primary');
@@ -706,6 +817,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       () => {}
     );
 
+    const unsubDrumEvals = onSnapshot(
+      collection(db, 'drum_evaluations'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as DrumEvaluation)
+          .sort((a, b) =>
+            (b.updatedAt || b.createdAt || '').localeCompare(
+              a.updatedAt || a.createdAt || ''
+            )
+          );
+        setSavedDrumEvaluations(list);
+      },
+      () => {}
+    );
+
+    const unsubInstrumentEvals = onSnapshot(
+      collection(db, 'instrument_evaluations'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as InstrumentEvaluation)
+          .sort((a, b) =>
+            (b.updatedAt || b.createdAt || '').localeCompare(
+              a.updatedAt || a.createdAt || ''
+            )
+          );
+        setSavedInstrumentEvaluations(list);
+      },
+      () => {}
+    );
+
     const unsubMembers = onSnapshot(
       collection(db, 'ministry_members'),
       (snap) => {
@@ -723,6 +864,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
     return () => {
       unsubEvals();
+      unsubDrumEvals();
+      unsubInstrumentEvals();
       unsubMembers();
     };
   }, []);
@@ -883,6 +1026,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     });
   };
 
+  const handleAddReentryPeriod = () => {
+    setMemberReentryPeriods((prev) => [...prev, { joinedAt: '', exitDate: '' }]);
+  };
+
+  const handleUpdateReentryPeriod = (
+    index: number,
+    field: 'joinedAt' | 'exitDate',
+    value: string
+  ) => {
+    setMemberReentryPeriods((prev) =>
+      prev.map((period, idx) =>
+        idx === index ? { ...period, [field]: value } : period
+      )
+    );
+  };
+
+  const handleRemoveReentryPeriod = (index: number) => {
+    setMemberReentryPeriods((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
   const hasMemberFormChanges = useMemo(() => {
     const currentSnapshot = serializeMemberFormSnapshot({
       name: memberName,
@@ -890,6 +1053,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       phone: memberPhone,
       joinedAt: memberJoinedAt,
       exitDate: memberExitDate,
+      reentryPeriods: memberReentryPeriods,
       isMinister: memberIsMinister,
       primaryRoles: memberPrimaryRoles,
       complementaryRoles: memberComplementaryRoles,
@@ -902,6 +1066,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     memberPhone,
     memberJoinedAt,
     memberExitDate,
+    memberReentryPeriods,
     memberIsMinister,
     memberPrimaryRoles,
     memberComplementaryRoles,
@@ -916,6 +1081,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     setMemberPhone('');
     setMemberJoinedAt('');
     setMemberExitDate('');
+    setMemberReentryPeriods([]);
     setMemberIsMinister(false);
     setMemberPrimaryRoles([]);
     setMemberComplementaryRoles([]);
@@ -932,7 +1098,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     if (activeTab !== 'incluir_cadastro') {
       setShowMemberExitConfirm(false);
     }
-  }, [activeTab]);
+    if (activeTab !== 'avaliacao') {
+      setMinistrySelectedEvaluationType('none');
+      setMinistryEvaluationSubView('none');
+      setMinistryDrumEvaluationSubView('none');
+      setMinistryInstrumentEvaluationSubView('none');
+    }
+  }, [
+    activeTab,
+    setMinistrySelectedEvaluationType,
+    setMinistryEvaluationSubView,
+    setMinistryDrumEvaluationSubView,
+    setMinistryInstrumentEvaluationSubView,
+  ]);
 
   useEffect(() => {
     if (ministryNewMemberTrigger > 0) {
@@ -940,6 +1118,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [ministryNewMemberTrigger]);
+
+  useEffect(() => {
+    if (ministryNewEvaluationTrigger > 0) {
+      handleResetForm();
+      setMinistryEvaluationSubView('form');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [ministryNewEvaluationTrigger, setMinistryEvaluationSubView]);
 
   const handleDiscardMemberChanges = () => {
     setShowMemberExitConfirm(false);
@@ -1022,6 +1208,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
       const trimmedJoinedAt = normalizeMonthYearValue(memberJoinedAt);
       const trimmedExitDate = normalizeMonthYearValue(memberExitDate);
+      const cleanedReentries = normalizeReentryPeriods(memberReentryPeriods);
       const existingVocalEval = existing ? getMemberVocalEvaluation(existing) : null;
       const updatedVocalEvaluation: MemberVocalEvaluationData | undefined =
         existingVocalEval
@@ -1060,6 +1247,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         phone: memberPhone.trim(),
         joinedAt: trimmedJoinedAt,
         ...(trimmedExitDate ? { exitDate: trimmedExitDate } : {}),
+        ...(cleanedReentries.length > 0 ? { reentryPeriods: cleanedReentries } : {}),
         ...(updatedVocalEvaluation ? { vocalEvaluation: updatedVocalEvaluation } : {}),
         accessRole: resolvedAccessRole,
         username: resolvedUsername,
@@ -1105,7 +1293,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         )
       );
       handleResetMemberForm();
-      setActiveTab(trimmedExitDate ? 'historico' : 'pessoas');
+      setActiveTab(isMemberHistory(record) ? 'historico' : 'pessoas');
       return true;
     } catch {
       setMemberFeedback({
@@ -1178,16 +1366,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     const initialPhone = member.phone || '';
     const initialJoinedAt = normalizeMonthYearValue(member.joinedAt);
     const initialExitDate = normalizeMonthYearValue(member.exitDate);
+    const initialReentries = normalizeReentryPeriods(member.reentryPeriods);
     const initialVocalClassification: VocalClassification =
       currentEval?.classification || 'Não definida';
 
-    setMemberFormReturnTab(member.exitDate ? 'historico' : 'pessoas');
+    setMemberFormReturnTab(isMemberHistory(member) ? 'historico' : 'pessoas');
     setEditingMemberId(member.id);
     setMemberName(initialName);
     setMemberBirthDate(initialBirthDate);
     setMemberPhone(initialPhone);
     setMemberJoinedAt(initialJoinedAt);
     setMemberExitDate(initialExitDate);
+    setMemberReentryPeriods(initialReentries);
     setMemberIsMinister(roleStruct.isMinister);
     setMemberPrimaryRoles(roleStruct.primaryRoles);
     setMemberComplementaryRoles(roleStruct.complementaryRoles);
@@ -1199,6 +1389,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         phone: initialPhone,
         joinedAt: initialJoinedAt,
         exitDate: initialExitDate,
+        reentryPeriods: initialReentries,
         isMinister: roleStruct.isMinister,
         primaryRoles: roleStruct.primaryRoles,
         complementaryRoles: roleStruct.complementaryRoles,
@@ -1227,13 +1418,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         await removeFromFirestore('vocal_evaluations', ev.id);
       }
 
+      const linkedDrumEvals = savedDrumEvaluations.filter(
+        (ev) =>
+          (ev.memberId && ev.memberId === member.id) ||
+          ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+      );
+      for (const ev of linkedDrumEvals) {
+        await removeFromFirestore('drum_evaluations', ev.id);
+      }
+
+      const linkedInstrumentEvals = savedInstrumentEvaluations.filter(
+        (ev) =>
+          (ev.memberId && ev.memberId === member.id) ||
+          ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+      );
+      for (const ev of linkedInstrumentEvals) {
+        await removeFromFirestore('instrument_evaluations', ev.id);
+      }
+
       setMembers((prev) => prev.filter((item) => item.id !== member.id));
       if (linkedEvals.length > 0) {
         const linkedIds = new Set(linkedEvals.map((e) => e.id));
         setSavedEvaluations((prev) => prev.filter((ev) => !linkedIds.has(ev.id)));
       }
+      if (linkedDrumEvals.length > 0) {
+        const linkedDrumIds = new Set(linkedDrumEvals.map((e) => e.id));
+        setSavedDrumEvaluations((prev) =>
+          prev.filter((ev) => !linkedDrumIds.has(ev.id))
+        );
+      }
+      if (linkedInstrumentEvals.length > 0) {
+        const linkedInstrumentIds = new Set(
+          linkedInstrumentEvals.map((e) => e.id)
+        );
+        setSavedInstrumentEvaluations((prev) =>
+          prev.filter((ev) => !linkedInstrumentIds.has(ev.id))
+        );
+      }
       handleResetMemberForm();
-      setActiveTab(member.exitDate ? 'historico' : 'pessoas');
+      setActiveTab(isMemberHistory(member) ? 'historico' : 'pessoas');
     } catch {
       setMemberFeedback({
         type: 'error',
@@ -1275,7 +1498,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   };
 
   const filteredActiveMembers = useMemo(() => {
-    const activeList = members.filter((m) => !m.exitDate);
+    const activeList = members.filter((m) => !isMemberHistory(m));
     const q = memberSearch.trim().toLowerCase();
     if (!q) return activeList;
     return activeList.filter(
@@ -1287,7 +1510,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   }, [members, memberSearch]);
 
   const filteredHistoryMembers = useMemo(() => {
-    const historyList = members.filter((m) => Boolean(m.exitDate));
+    const historyList = members.filter((m) => isMemberHistory(m));
     const q = memberSearch.trim().toLowerCase();
     if (!q) return historyList;
     return historyList.filter(
@@ -1396,7 +1619,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   };
 
   const dashboardStats = useMemo(() => {
-    const activeMembers = members.filter((m) => !m.exitDate);
+    const activeMembers = members.filter((m) => !isMemberHistory(m));
     const historyCount = members.length - activeMembers.length;
 
     const calcAverage = (list: number[]): number | null =>
@@ -1413,12 +1636,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     };
 
     const tenureMonthsList = activeMembers
-      .map((m) => getMinistryTenureMonths(m.joinedAt))
+      .map((m) => getMemberTotalTenureMonths(m))
       .filter((val): val is number => val !== null)
       .sort((a, b) => a - b);
 
     const allTenureMonthsList = members
-      .map((m) => getMinistryTenureMonths(m.joinedAt, m.exitDate))
+      .map((m) => getMemberTotalTenureMonths(m))
       .filter((val): val is number => val !== null)
       .sort((a, b) => a - b);
 
@@ -1512,8 +1735,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
   const reportAnalytics = useMemo(() => {
     const baseList = members.filter((m) => {
-      if (reportStatusFilter === 'active') return !m.exitDate;
-      if (reportStatusFilter === 'history') return Boolean(m.exitDate);
+      if (reportStatusFilter === 'active') return !isMemberHistory(m);
+      if (reportStatusFilter === 'history') return isMemberHistory(m);
       return true;
     });
 
@@ -1527,10 +1750,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           ? memberEval.classification
           : null;
       const hasCompletedEval = hasCompletedVocalEvaluation(member, memberEval);
-      const tenureMonths = getMinistryTenureMonths(
-        member.joinedAt,
-        member.exitDate
-      );
+      const tenureMonths = getMemberTotalTenureMonths(member);
       const tenureLabel =
         tenureMonths !== null ? formatMonthsDuration(tenureMonths) : null;
 
@@ -1548,7 +1768,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
     const totalCount = filteredRows.length;
     const activeInFilter = filteredRows.filter(
-      (r) => !r.member.exitDate
+      (r) => !isMemberHistory(r.member)
     ).length;
     const historyInFilter = totalCount - activeInFilter;
 
@@ -1726,63 +1946,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     });
   }, [reportAnalytics.rows, vocalMatrixSort]);
 
-  const handleExportReportCsv = () => {
-    const escapeCsv = (val: string) => `"${(val || '').replace(/"/g, '""')}"`;
-    const headers = [
-      'Nome',
-      'Situação',
-      'Nascimento',
-      'Telefone',
-      'Ingresso',
-      'Saída',
-      'Tempo de Ministério',
-      'Funções',
-      'Classificação Vocal',
-      'Avaliação Vocal',
-      ...VOCAL_CRITERIA.map((c) => c.title),
-      'Média Vocal',
-    ];
-    const lines = reportAnalytics.rows.map((row) => [
-      row.member.name || '',
-      row.member.exitDate ? 'Histórico' : 'Ativo',
-      row.member.birthDate ? formatDateDisplay(row.member.birthDate) : '',
-      row.member.phone || '',
-      row.member.joinedAt ? formatMonthYearDisplay(row.member.joinedAt) : '',
-      row.member.exitDate ? formatMonthYearDisplay(row.member.exitDate) : '',
-      row.tenureLabel || '',
-      row.roles.join(', '),
-      row.vocalClassification || 'Não definida',
-      row.hasCompletedEval ? 'Concluída' : 'Pendente',
-      ...VOCAL_CRITERIA.map((c) => {
-        if (!row.hasCompletedEval) return '';
-        const sc = row.memberEval?.scores?.[c.id];
-        return typeof sc === 'number' && sc >= 1 && sc <= 5 ? String(sc) : '';
-      }),
-      row.hasCompletedEval &&
-      row.memberEval?.averageScore !== null &&
-      row.memberEval?.averageScore !== undefined
-        ? Number(row.memberEval.averageScore).toFixed(1).replace('.', ',')
-        : '',
-    ]);
-
-    const csvContent =
-      '\uFEFF' +
-      [headers, ...lines]
-        .map((cols) => cols.map(escapeCsv).join(';'))
-        .join('\r\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const todayIso = new Date().toISOString().slice(0, 10);
-    link.href = url;
-    link.setAttribute('download', `relatorio-louvor-qhall-${todayIso}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
   const handleOpenMemberVocalEvaluation = (member: MinistryMember) => {
     setEvaluatingMemberId(member.id);
     setName(member.name || '');
@@ -1823,6 +1986,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
     setFeedbackMsg(null);
     setShowCriteriaValidationError(false);
+    setMinistrySelectedEvaluationType('vocal');
+    setMinistryEvaluationSubView('form');
     setActiveTab('avaliacao');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -1868,10 +2033,295 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     }
   };
 
+  const getMemberDrumEvaluation = (
+    member: MinistryMember
+  ): MemberDrumEvaluationData | null => {
+    const matched = savedDrumEvaluations.find(
+      (ev) =>
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    if (member.drumEvaluation) {
+      return member.drumEvaluation;
+    }
+    if (!matched) return null;
+    return {
+      scores: matched.scores || {},
+      notes: matched.notes || {},
+      averageScore: matched.averageScore,
+      evaluatedAt: matched.updatedAt || matched.createdAt,
+    };
+  };
+
+  const hasCompletedDrumEvaluation = (
+    member: MinistryMember,
+    memberEval: MemberDrumEvaluationData | null
+  ): boolean => {
+    const hasFilledCriteria = (
+      scoresMap?: Record<number, number | null>
+    ): boolean => {
+      if (!scoresMap) return false;
+      return DRUM_CRITERIA.every((c) => {
+        const v = scoresMap[c.id];
+        return typeof v === 'number' && v >= 1 && v <= 5;
+      });
+    };
+
+    if (hasFilledCriteria(memberEval?.scores)) {
+      return true;
+    }
+
+    if (!member.drumEvaluation) {
+      const matched = savedDrumEvaluations.find(
+        (ev) =>
+          (ev.memberId && ev.memberId === member.id) ||
+          ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+      );
+      if (matched && hasFilledCriteria(matched.scores)) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const handleOpenMemberDrumEvaluation = (member: MinistryMember) => {
+    setDrumMemberToEvaluate(member);
+    setMinistrySelectedEvaluationType('bateria');
+    setMinistryDrumEvaluationSubView('form');
+    setActiveTab('avaliacao');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const executeDeleteMemberDrumEvaluation = async (member: MinistryMember) => {
+    if (!isMinistryAdmin) return;
+    const nowIso = new Date().toISOString();
+    const { drumEvaluation: _removedDrumEval, ...restMember } = member;
+    const updatedMember: MinistryMember = {
+      ...restMember,
+      updatedAt: nowIso,
+    };
+
+    await persistToFirestore('ministry_members', member.id, updatedMember);
+    setMembers((prev) =>
+      prev.map((m) => (m.id === member.id ? updatedMember : m))
+    );
+
+    const matchingEvals = savedDrumEvaluations.filter(
+      (ev) =>
+        ev.id === `drum_${member.id}` ||
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    for (const ev of matchingEvals) {
+      await removeFromFirestore('drum_evaluations', ev.id);
+    }
+    if (matchingEvals.length > 0) {
+      const removedIds = new Set(matchingEvals.map((e) => e.id));
+      setSavedDrumEvaluations((prev) =>
+        prev.filter((item) => !removedIds.has(item.id))
+      );
+    }
+    setDeletedDrumEvalSignal(`drum_${member.id}:${Date.now()}`);
+  };
+
+  const executeDeleteDrumEvaluation = async (id: string) => {
+    if (!isMinistryAdmin) return;
+    const targetEval = savedDrumEvaluations.find((ev) => ev.id === id);
+    await removeFromFirestore('drum_evaluations', id);
+    setSavedDrumEvaluations((prev) => prev.filter((item) => item.id !== id));
+
+    const targetMember = members.find(
+      (m) =>
+        (targetEval?.memberId && m.id === targetEval.memberId) ||
+        `drum_${m.id}` === id ||
+        (targetEval?.name &&
+          m.name.trim().toLowerCase() === targetEval.name.trim().toLowerCase())
+    );
+    if (targetMember && targetMember.drumEvaluation) {
+      const nowIso = new Date().toISOString();
+      const { drumEvaluation: _removed, ...rest } = targetMember;
+      const updatedMember: MinistryMember = {
+        ...rest,
+        updatedAt: nowIso,
+      };
+      await persistToFirestore('ministry_members', targetMember.id, updatedMember);
+      setMembers((prev) =>
+        prev.map((m) => (m.id === targetMember.id ? updatedMember : m))
+      );
+    }
+
+    setDeletedDrumEvalSignal(id);
+    if (targetMember) {
+      setExpandedMemberIds({ [targetMember.id]: true });
+      setMemberCardActiveTab((prev) => ({
+        ...prev,
+        [targetMember.id]: 'avaliacoes',
+      }));
+      setActiveTab(isMemberHistory(targetMember) ? 'historico' : 'pessoas');
+    }
+  };
+
+  const getMemberInstrumentEvaluation = (
+    member: MinistryMember
+  ): MemberInstrumentEvaluationData | null => {
+    const matched = savedInstrumentEvaluations.find(
+      (ev) =>
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    if (member.instrumentEvaluation) {
+      return member.instrumentEvaluation;
+    }
+    if (!matched) return null;
+    return {
+      ...(matched.instrument ? { instrument: matched.instrument } : {}),
+      scores: matched.scores || {},
+      notes: matched.notes || {},
+      averageScore: matched.averageScore,
+      evaluatedAt: matched.updatedAt || matched.createdAt,
+    };
+  };
+
+  const hasCompletedInstrumentEvaluation = (
+    member: MinistryMember,
+    memberEval: MemberInstrumentEvaluationData | null
+  ): boolean => {
+    const hasFilledCriteria = (
+      scoresMap?: Record<number, number | null>
+    ): boolean => {
+      if (!scoresMap) return false;
+      return INSTRUMENT_CRITERIA.every((c) => {
+        const v = scoresMap[c.id];
+        return typeof v === 'number' && v >= 1 && v <= 5;
+      });
+    };
+
+    if (hasFilledCriteria(memberEval?.scores)) {
+      return true;
+    }
+
+    if (!member.instrumentEvaluation) {
+      const matched = savedInstrumentEvaluations.find(
+        (ev) =>
+          (ev.memberId && ev.memberId === member.id) ||
+          ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+      );
+      if (matched && hasFilledCriteria(matched.scores)) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const handleOpenMemberInstrumentEvaluation = (member: MinistryMember) => {
+    setInstrumentMemberToEvaluate(member);
+    setMinistrySelectedEvaluationType('instrumentistas');
+    setMinistryInstrumentEvaluationSubView('form');
+    setActiveTab('avaliacao');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const executeDeleteMemberInstrumentEvaluation = async (
+    member: MinistryMember
+  ) => {
+    if (!isMinistryAdmin) return;
+    const nowIso = new Date().toISOString();
+    const { instrumentEvaluation: _removedInstEval, ...restMember } = member;
+    const updatedMember: MinistryMember = {
+      ...restMember,
+      updatedAt: nowIso,
+    };
+
+    await persistToFirestore('ministry_members', member.id, updatedMember);
+    setMembers((prev) =>
+      prev.map((m) => (m.id === member.id ? updatedMember : m))
+    );
+
+    const matchingEvals = savedInstrumentEvaluations.filter(
+      (ev) =>
+        ev.id === `instrument_${member.id}` ||
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    for (const ev of matchingEvals) {
+      await removeFromFirestore('instrument_evaluations', ev.id);
+    }
+    if (matchingEvals.length > 0) {
+      const removedIds = new Set(matchingEvals.map((e) => e.id));
+      setSavedInstrumentEvaluations((prev) =>
+        prev.filter((item) => !removedIds.has(item.id))
+      );
+    }
+    setDeletedInstrumentEvalSignal(`instrument_${member.id}:${Date.now()}`);
+  };
+
+  const executeDeleteInstrumentEvaluation = async (id: string) => {
+    if (!isMinistryAdmin) return;
+    const targetEval = savedInstrumentEvaluations.find((ev) => ev.id === id);
+    await removeFromFirestore('instrument_evaluations', id);
+    setSavedInstrumentEvaluations((prev) =>
+      prev.filter((item) => item.id !== id)
+    );
+
+    const targetMember = members.find(
+      (m) =>
+        (targetEval?.memberId && m.id === targetEval.memberId) ||
+        `instrument_${m.id}` === id ||
+        (targetEval?.name &&
+          m.name.trim().toLowerCase() === targetEval.name.trim().toLowerCase())
+    );
+    if (targetMember && targetMember.instrumentEvaluation) {
+      const nowIso = new Date().toISOString();
+      const { instrumentEvaluation: _removed, ...rest } = targetMember;
+      const updatedMember: MinistryMember = {
+        ...rest,
+        updatedAt: nowIso,
+      };
+      await persistToFirestore(
+        'ministry_members',
+        targetMember.id,
+        updatedMember
+      );
+      setMembers((prev) =>
+        prev.map((m) => (m.id === targetMember.id ? updatedMember : m))
+      );
+    }
+
+    setDeletedInstrumentEvalSignal(id);
+    if (targetMember) {
+      setExpandedMemberIds({ [targetMember.id]: true });
+      setMemberCardActiveTab((prev) => ({
+        ...prev,
+        [targetMember.id]: 'avaliacoes',
+      }));
+      setActiveTab(isMemberHistory(targetMember) ? 'historico' : 'pessoas');
+    }
+  };
+
   const renderMemberSavedVocalEvaluation = (
     member: MinistryMember,
     showClassificationBar = true
   ) => {
+    const roleStruct = getMemberRoleStructure(member);
+    const selectedRoles = [
+      ...roleStruct.primaryRoles,
+      ...roleStruct.complementaryRoles,
+    ];
+    const hasVocalRole = selectedRoles.includes('Vocal');
+    const hasMinisterRole = roleStruct.isMinister;
+    const hasInstrumentRole = selectedRoles.some((role) =>
+      ['Violão', 'Guitarra', 'Baixo', 'Teclado'].includes(role)
+    );
+    const hasDrumRole = selectedRoles.includes('Bateria');
+
+    const showVocalClassification =
+      showClassificationBar && (hasVocalRole || hasMinisterRole);
+    const showVocalEval = hasVocalRole || hasMinisterRole;
+    const showInstrumentEval = hasInstrumentRole;
+    const showDrumEval = hasDrumRole;
+
     const memberEval = getMemberVocalEvaluation(member);
     const hasCompletedEval = hasCompletedVocalEvaluation(member, memberEval);
     const vocalClassification =
@@ -1880,31 +2330,75 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         ? memberEval.classification
         : null;
 
-    const evalRounded =
-      memberEval && memberEval.averageScore !== null
-        ? Math.round(memberEval.averageScore)
-        : null;
-    const evalScaleLabel =
-      evalRounded !== null
-        ? EVALUATION_SCALE.find((s) => s.score === evalRounded)?.label || ''
-        : '';
-    const scoredCriteria = memberEval
-      ? VOCAL_CRITERIA.filter(
-          (c) =>
-            (typeof memberEval.scores?.[c.id] === 'number' &&
-              (memberEval.scores?.[c.id] as number) >= 1) ||
-            Boolean(memberEval.notes?.[c.id]?.trim())
-        )
-      : [];
+    const instEval = getMemberInstrumentEvaluation(member);
+    const hasCompletedInst = hasCompletedInstrumentEvaluation(member, instEval);
 
-    return (
-      <div className="space-y-4 pt-1">
-        {/* 1. Linha da Classificação vocal no topo */}
-        {showClassificationBar && (
+    const drumEval = getMemberDrumEvaluation(member);
+    const hasCompletedDrum = hasCompletedDrumEvaluation(member, drumEval);
+
+    const formatEvaluationDate = (isoDate?: string): string => {
+      if (!isoDate) return '';
+      const parsed = new Date(isoDate);
+      if (Number.isNaN(parsed.getTime())) return '';
+      return parsed.toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      });
+    };
+
+    const renderCompactEvaluationCard = (
+      averageScore: number | null | undefined,
+      evaluatedAt: string | undefined,
+      tagLabel: string,
+      onOpen: () => void
+    ) => {
+      const dateStr = formatEvaluationDate(evaluatedAt);
+      return (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="w-full text-left px-3.5 py-2.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-cyan-500/40 shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0"
+        >
+          <div className="min-w-0">
+            <h4 className="font-semibold text-white text-[13.5px] sm:text-[15px] leading-tight truncate">
+              {member.name}
+            </h4>
+            <div className="flex items-center gap-2 text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5">
+              <span>
+                Nota:{' '}
+                <strong className="text-cyan-400 font-semibold tabular-nums">
+                  {averageScore !== null && averageScore !== undefined
+                    ? Number(averageScore).toFixed(1)
+                    : '—'}
+                </strong>
+              </span>
+              {dateStr && (
+                <>
+                  <span className="text-slate-600">•</span>
+                  <span className="tabular-nums">{dateStr}</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap shrink-0">
+            {tagLabel}
+          </span>
+        </button>
+      );
+    };
+
+    const sections: Array<{ key: string; content: React.ReactNode }> = [];
+
+    if (showVocalClassification) {
+      sections.push({
+        key: 'vocal_classification',
+        content: (
           <div className="space-y-2.5">
             <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
               <UserCheck className="w-4 h-4 text-cyan-400 shrink-0" />
-              <span>Classificação vocal:</span>
+              <span>Classificação Vocal</span>
             </div>
             <div className="min-w-0 w-full flex flex-nowrap items-center gap-1 sm:gap-1.5">
               {VOCAL_CLASSIFICATIONS.map((item) => {
@@ -1928,107 +2422,151 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               })}
             </div>
           </div>
-        )}
+        ),
+      });
+    }
 
-        {/* 2. Embaixo: Avaliação Vocal à esquerda e botão Avaliar à direita */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
-              <Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />
-              <span>Avaliação Vocal:</span>
-            </div>
-            {canEvaluateVocal && (
-              <button
-                type="button"
-                onClick={() => handleOpenMemberVocalEvaluation(member)}
-                title="Avaliar"
-                aria-label="Avaliar"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[13px] sm:text-sm font-semibold transition-colors cursor-pointer shrink-0"
-              >
-                <Mic2 className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Avaliar</span>
-              </button>
-            )}
-          </div>
-
-          {!hasCompletedEval || !memberEval ? (
-            <p className="text-[13.5px] sm:text-sm text-slate-500">
-              Nenhuma avaliação vocal registrada no cadastro
-            </p>
-          ) : (
-            <div className="p-3.5 sm:p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2.5 text-[13px] sm:text-sm">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 font-semibold">
-                    <Star className="w-4 h-4 text-cyan-400" />
-                    <span>
-                      Média:{' '}
-                      {memberEval.averageScore !== null
-                        ? memberEval.averageScore.toFixed(1)
-                        : '—'}
-                      {evalScaleLabel ? ` (${evalScaleLabel})` : ''}
-                    </span>
-                  </span>
-
-                  {memberEval.evaluatedAt && (
-                    <span className="text-xs text-slate-500">
-                      Atualizada em{' '}
-                      {new Date(memberEval.evaluatedAt).toLocaleDateString('pt-BR')}
-                    </span>
-                  )}
-                </div>
-
-                {isMinistryAdmin && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPendingPermanentDelete({
-                        type: 'member_vocal_eval',
-                        member,
-                      })
-                    }
-                    title="Excluir Avaliação Vocal"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Excluir Avaliação</span>
-                  </button>
-                )}
+    if (showVocalEval) {
+      sections.push({
+        key: 'vocal_eval',
+        content: (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
+                <Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>Avaliação Vocal</span>
               </div>
-
-              {scoredCriteria.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-slate-800/80">
-                  {scoredCriteria.map((c) => {
-                    const sc = memberEval.scores?.[c.id];
-                    const nt = memberEval.notes?.[c.id]?.trim();
-                    return (
-                      <div
-                        key={c.id}
-                        className="px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-800/90 text-[13px] sm:text-sm flex flex-col gap-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-300 font-medium truncate">
-                            {c.title}
-                          </span>
-                          {typeof sc === 'number' && (
-                            <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold shrink-0">
-                              Nota {sc}
-                            </span>
-                          )}
-                        </div>
-                        {nt && (
-                          <p className="text-xs text-slate-400 leading-relaxed">
-                            {nt}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+              {canEvaluateVocal && !hasCompletedEval && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenMemberVocalEvaluation(member)}
+                  title="Avaliar Vocal"
+                  aria-label="Avaliar Vocal"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
+                >
+                  <Mic2 className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Avaliar</span>
+                </button>
               )}
             </div>
-          )}
-        </div>
+
+            {hasCompletedEval && memberEval ? (
+              renderCompactEvaluationCard(
+                memberEval.averageScore,
+                memberEval.evaluatedAt,
+                memberEval.classification || 'Não definida',
+                () => handleOpenMemberVocalEvaluation(member)
+              )
+            ) : (
+              <p className="text-[13px] sm:text-sm text-slate-500">
+                Nenhuma avaliação vocal registrada
+              </p>
+            )}
+          </div>
+        ),
+      });
+    }
+
+    if (showInstrumentEval) {
+      sections.push({
+        key: 'instrument_eval',
+        content: (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
+                <ViolaoIcon className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>Avaliação Instrumentista</span>
+              </div>
+              {canEvaluateVocal && !hasCompletedInst && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenMemberInstrumentEvaluation(member)}
+                  title="Avaliar Instrumentista"
+                  aria-label="Avaliar Instrumentista"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
+                >
+                  <ViolaoIcon className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Avaliar</span>
+                </button>
+              )}
+            </div>
+
+            {hasCompletedInst && instEval ? (
+              renderCompactEvaluationCard(
+                instEval.averageScore,
+                instEval.evaluatedAt,
+                instEval.instrument?.trim() || 'Instrumentista',
+                () => handleOpenMemberInstrumentEvaluation(member)
+              )
+            ) : (
+              <p className="text-[13px] sm:text-sm text-slate-500">
+                Nenhuma avaliação de instrumentista registrada
+              </p>
+            )}
+          </div>
+        ),
+      });
+    }
+
+    if (showDrumEval) {
+      sections.push({
+        key: 'drum_eval',
+        content: (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
+                <Drum className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>Avaliação Baterista</span>
+              </div>
+              {canEvaluateVocal && !hasCompletedDrum && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenMemberDrumEvaluation(member)}
+                  title="Avaliar Baterista"
+                  aria-label="Avaliar Baterista"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
+                >
+                  <Drum className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Avaliar</span>
+                </button>
+              )}
+            </div>
+
+            {hasCompletedDrum && drumEval ? (
+              renderCompactEvaluationCard(
+                drumEval.averageScore,
+                drumEval.evaluatedAt,
+                'Bateria',
+                () => handleOpenMemberDrumEvaluation(member)
+              )
+            ) : (
+              <p className="text-[13px] sm:text-sm text-slate-500">
+                Nenhuma avaliação de baterista registrada
+              </p>
+            )}
+          </div>
+        ),
+      });
+    }
+
+    if (sections.length === 0) {
+      return (
+        <p className="text-[13px] sm:text-sm text-slate-500 pt-1">
+          Nenhuma função selecionada no cadastro para exibir avaliações.
+        </p>
+      );
+    }
+
+    return (
+      <div className="space-y-4 pt-1">
+        {sections.map((section, idx) => (
+          <div
+            key={section.key}
+            className={idx > 0 ? 'pt-3 border-t border-slate-800/80' : ''}
+          >
+            {section.content}
+          </div>
+        ))}
       </div>
     );
   };
@@ -2133,6 +2671,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         );
       }
 
+      setMinistryEvaluationSubView('list');
+
       if (targetMember) {
         setExpandedMemberIds({ [targetMember.id]: true });
         setMemberCardActiveTab((prev) => ({
@@ -2140,7 +2680,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           [targetMember.id]: 'avaliacoes',
         }));
         setEvaluatingMemberId(null);
-        setActiveTab(targetMember.exitDate ? 'historico' : 'pessoas');
+        setActiveTab(isMemberHistory(targetMember) ? 'historico' : 'pessoas');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch {
@@ -2167,6 +2707,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     setNotes({ ...buildEmptyNotes(), ...(ev.notes || {}) });
     setFeedbackMsg(null);
     setShowCriteriaValidationError(false);
+    setMinistryEvaluationSubView('form');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -2198,6 +2739,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
     if (editingId === id) {
       handleResetForm();
+      setMinistryEvaluationSubView('list');
     }
     if (targetMember) {
       setExpandedMemberIds({ [targetMember.id]: true });
@@ -2205,7 +2747,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         ...prev,
         [targetMember.id]: 'avaliacoes',
       }));
-      setActiveTab(targetMember.exitDate ? 'historico' : 'pessoas');
+      setActiveTab(isMemberHistory(targetMember) ? 'historico' : 'pessoas');
     }
   };
 
@@ -2464,7 +3006,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     <div className="space-y-6">
       {/* Cabeçalho específico por Aba (fonte mais suave, sem negrito e tamanho reduzido) */}
       {(activeTab === 'home' || activeTab === 'configuracoes') && (
-        <div className="pt-1">
+        <div>
           {activeTab === 'home' && (
             <p className="text-sm sm:text-base font-normal text-slate-300 leading-relaxed">
               Liderança e gestão de Ministério de Louvor: cuidando de pessoas, estruturando processos e impulsionando o crescimento espiritual e técnico da equipe.
@@ -2767,17 +3309,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             </div>
           )}
 
-          {/* Cabeçalho Pessoas Cadastradas direto no fundo da página */}
-          <div className="flex items-center gap-3 pt-1">
-            <Users className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
-            <div>
-              <h3 className="text-lg sm:text-xl font-extrabold text-white">
-                Pessoas Cadastradas
-              </h3>
-              <p className="text-xs text-slate-400">
-                Integrantes registrados no Ministério de Louvor
-              </p>
-            </div>
+          {/* Descrição de Pessoas ao lado do ícone */}
+          <div className="flex items-center gap-2.5">
+            <Users className="w-5 h-5 text-cyan-400 shrink-0" />
+            <p className="text-xs sm:text-sm text-slate-400">
+              Integrantes ativos no Ministério de Louvor
+            </p>
           </div>
 
           {/* Cards dos membros ativos direto no fundo da página */}
@@ -2788,17 +3325,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               </div>
               <div className="space-y-1">
                 <p className="text-sm sm:text-base font-bold text-white">
-                  {members.filter((m) => !m.exitDate).length === 0
+                  {members.filter((m) => !isMemberHistory(m)).length === 0
                     ? 'Nenhuma pessoa cadastrada ainda'
                     : 'Nenhum integrante encontrado para a busca'}
                 </p>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
-                  {members.filter((m) => !m.exitDate).length === 0
+                  {members.filter((m) => !isMemberHistory(m)).length === 0
                     ? 'Clique no botão abaixo para abrir a aba de cadastro e incluir o primeiro integrante do Ministério de Louvor.'
                     : 'Tente outro termo de pesquisa.'}
                 </p>
               </div>
-              {members.filter((m) => !m.exitDate).length === 0 && (
+              {members.filter((m) => !isMemberHistory(m)).length === 0 && (
                 <button
                   type="button"
                   onClick={handleOpenNewMemberTab}
@@ -2814,10 +3351,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               {filteredActiveMembers.map((member) => {
                 const isExpanded = Boolean(expandedMemberIds[member.id]);
                 const roleStruct = getMemberRoleStructure(member);
-                const ministryTenure = formatMinistryTenure(
-                  member.joinedAt,
-                  member.exitDate
-                );
+                const ministryTenure = formatMemberTotalTenure(member);
+                const memberReentries = getMemberValidReentries(member);
 
                 return (
                   <div
@@ -2893,68 +3428,59 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       </div>
                     </div>
 
-                    {/* Card estendido: abas "Dados" e "Vocal" (aba Vocal somente para quem tem Vocal nas funções) */}
+                    {/* Card estendido: abas "Dados" e "Avaliação" */}
                     {isExpanded &&
                       (() => {
-                        const hasVocalRole =
-                          roleStruct.primaryRoles.includes('Vocal') ||
-                          roleStruct.complementaryRoles.includes('Vocal');
-                        const cardTab = hasVocalRole
-                          ? memberCardActiveTab[member.id] || 'dados'
-                          : 'dados';
+                        const cardTab = memberCardActiveTab[member.id] || 'dados';
                         return (
                           <div className="space-y-4 pt-2.5 pb-1 animate-in fade-in">
-                            {hasVocalRole ? (
-                              /* Seletor de Abas do Card: Dados | Vocal (linha deslizante laranja) */
-                              <div className="relative grid grid-cols-2 border-b border-slate-800">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setMemberCardActiveTab((prev) => ({
-                                      ...prev,
-                                      [member.id]: 'dados',
-                                    }))
-                                  }
-                                  className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
-                                    cardTab === 'dados'
-                                      ? 'text-cyan-400'
-                                      : 'text-slate-400 hover:text-slate-200'
-                                  }`}
-                                >
-                                  <Users className="w-4 h-4 shrink-0" />
-                                  <span>Dados</span>
-                                </button>
+                            {/* Seletor de Abas do Card: Dados | Avaliação (linha deslizante laranja) */}
+                            <div className="relative grid grid-cols-2 border-b border-slate-800">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMemberCardActiveTab((prev) => ({
+                                    ...prev,
+                                    [member.id]: 'dados',
+                                  }))
+                                }
+                                className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                                  cardTab === 'dados'
+                                    ? 'text-cyan-400'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                <Users className="w-4 h-4 shrink-0" />
+                                <span>Dados</span>
+                              </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setMemberCardActiveTab((prev) => ({
-                                      ...prev,
-                                      [member.id]: 'avaliacoes',
-                                    }))
-                                  }
-                                  className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
-                                    cardTab === 'avaliacoes'
-                                      ? 'text-cyan-400'
-                                      : 'text-slate-400 hover:text-slate-200'
-                                  }`}
-                                >
-                                  <Mic2 className="w-4 h-4 shrink-0" />
-                                  <span>Vocal</span>
-                                </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMemberCardActiveTab((prev) => ({
+                                    ...prev,
+                                    [member.id]: 'avaliacoes',
+                                  }))
+                                }
+                                className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                                  cardTab === 'avaliacoes'
+                                    ? 'text-cyan-400'
+                                    : 'text-slate-400 hover:text-slate-200'
+                                }`}
+                              >
+                                <FileText className="w-4 h-4 shrink-0" />
+                                <span>Avaliação</span>
+                              </button>
 
-                                <span
-                                  aria-hidden="true"
-                                  className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
-                                    cardTab === 'avaliacoes'
-                                      ? 'translate-x-full'
-                                      : 'translate-x-0'
-                                  }`}
-                                />
-                              </div>
-                            ) : (
-                              <div className="border-t border-slate-800/80" />
-                            )}
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
+                                  cardTab === 'avaliacoes'
+                                    ? 'translate-x-full'
+                                    : 'translate-x-0'
+                                }`}
+                              />
+                            </div>
 
                             {cardTab === 'dados' ? (
                               <div className="space-y-4 pt-0.5 animate-in fade-in">
@@ -2982,8 +3508,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                         Ingresso no ministério:
                                       </strong>{' '}
                                       {formatMonthYearDisplay(member.joinedAt)}
+                                      {member.exitDate
+                                        ? ` — ${formatMonthYearDisplay(member.exitDate)}`
+                                        : ''}
                                     </span>
                                   </div>
+
+                                  {memberReentries.map((period, pIdx) => (
+                                    <div
+                                      key={pIdx}
+                                      className="flex items-center gap-2.5"
+                                    >
+                                      <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                      <span>
+                                        <strong className="text-slate-400">
+                                          {memberReentries.length > 1
+                                            ? `Reingresso ${pIdx + 1}:`
+                                            : 'Reingresso:'}
+                                        </strong>{' '}
+                                        {formatMonthYearDisplay(period.joinedAt)}
+                                        {period.exitDate
+                                          ? ` — ${formatMonthYearDisplay(period.exitDate)}`
+                                          : ' — Atual'}
+                                      </span>
+                                    </div>
+                                  ))}
 
                                   {ministryTenure && (
                                     <div className="flex items-center gap-2.5">
@@ -3120,17 +3669,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             </div>
           )}
 
-          {/* Cabeçalho Histórico direto no fundo da página */}
-          <div className="flex items-center gap-3 pt-1">
-            <History className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
-            <div>
-              <h3 className="text-lg sm:text-xl font-extrabold text-white">
-                Histórico de Integrantes
-              </h3>
-              <p className="text-xs text-slate-400">
-                Integrantes que não fazem mais parte do Ministério de Louvor
-              </p>
-            </div>
+          {/* Descrição do Histórico ao lado do ícone */}
+          <div className="flex items-center gap-2.5">
+            <History className="w-5 h-5 text-cyan-400 shrink-0" />
+            <p className="text-xs sm:text-sm text-slate-400">
+              Integrantes que não fazem mais parte do Ministério de Louvor
+            </p>
           </div>
 
           {filteredHistoryMembers.length === 0 ? (
@@ -3140,12 +3684,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               </div>
               <div className="space-y-1">
                 <p className="text-sm sm:text-base font-bold text-white">
-                  {members.filter((m) => Boolean(m.exitDate)).length === 0
+                  {members.filter((m) => isMemberHistory(m)).length === 0
                     ? 'Nenhum integrante no histórico ainda'
                     : 'Nenhum integrante encontrado no histórico'}
                 </p>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
-                  {members.filter((m) => Boolean(m.exitDate)).length === 0
+                  {members.filter((m) => isMemberHistory(m)).length === 0
                     ? 'Quando a data de saída for informada no cadastro de um integrante, o card dele passará a aparecer aqui.'
                     : 'Tente outro termo de pesquisa.'}
                 </p>
@@ -3164,10 +3708,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
               {filteredHistoryMembers.map((member) => {
                   const isExpanded = Boolean(expandedMemberIds[member.id]);
                   const roleStruct = getMemberRoleStructure(member);
-                  const ministryTenure = formatMinistryTenure(
-                    member.joinedAt,
-                    member.exitDate
-                  );
+                  const ministryTenure = formatMemberTotalTenure(member);
+                  const memberReentries = getMemberValidReentries(member);
 
                   return (
                     <div
@@ -3243,68 +3785,59 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                         </div>
                       </div>
 
-                      {/* Card estendido no Histórico: abas "Dados" e "Vocal" (aba Vocal somente para quem tem Vocal nas funções) */}
+                      {/* Card estendido no Histórico: abas "Dados" e "Avaliação" */}
                       {isExpanded &&
                         (() => {
-                          const hasVocalRole =
-                            roleStruct.primaryRoles.includes('Vocal') ||
-                            roleStruct.complementaryRoles.includes('Vocal');
-                          const cardTab = hasVocalRole
-                            ? memberCardActiveTab[member.id] || 'dados'
-                            : 'dados';
+                          const cardTab = memberCardActiveTab[member.id] || 'dados';
                           return (
                             <div className="space-y-4 pt-2.5 pb-1 animate-in fade-in">
-                              {hasVocalRole ? (
-                                /* Seletor de Abas do Card: Dados | Vocal (linha deslizante laranja) */
-                                <div className="relative grid grid-cols-2 border-b border-slate-800">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setMemberCardActiveTab((prev) => ({
-                                        ...prev,
-                                        [member.id]: 'dados',
-                                      }))
-                                    }
-                                    className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
-                                      cardTab === 'dados'
-                                        ? 'text-cyan-400'
-                                        : 'text-slate-400 hover:text-slate-200'
-                                    }`}
-                                  >
-                                    <Users className="w-4 h-4 shrink-0" />
-                                    <span>Dados</span>
-                                  </button>
+                              {/* Seletor de Abas do Card: Dados | Avaliação (linha deslizante laranja) */}
+                              <div className="relative grid grid-cols-2 border-b border-slate-800">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMemberCardActiveTab((prev) => ({
+                                      ...prev,
+                                      [member.id]: 'dados',
+                                    }))
+                                  }
+                                  className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                                    cardTab === 'dados'
+                                      ? 'text-cyan-400'
+                                      : 'text-slate-400 hover:text-slate-200'
+                                  }`}
+                                >
+                                  <Users className="w-4 h-4 shrink-0" />
+                                  <span>Dados</span>
+                                </button>
 
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setMemberCardActiveTab((prev) => ({
-                                        ...prev,
-                                        [member.id]: 'avaliacoes',
-                                      }))
-                                    }
-                                    className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
-                                      cardTab === 'avaliacoes'
-                                        ? 'text-cyan-400'
-                                        : 'text-slate-400 hover:text-slate-200'
-                                    }`}
-                                  >
-                                    <Mic2 className="w-4 h-4 shrink-0" />
-                                    <span>Vocal</span>
-                                  </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMemberCardActiveTab((prev) => ({
+                                      ...prev,
+                                      [member.id]: 'avaliacoes',
+                                    }))
+                                  }
+                                  className={`py-2.5 px-3 text-[13.5px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2 ${
+                                    cardTab === 'avaliacoes'
+                                      ? 'text-cyan-400'
+                                      : 'text-slate-400 hover:text-slate-200'
+                                  }`}
+                                >
+                                  <FileText className="w-4 h-4 shrink-0" />
+                                  <span>Avaliação</span>
+                                </button>
 
-                                  <span
-                                    aria-hidden="true"
-                                    className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
-                                      cardTab === 'avaliacoes'
-                                        ? 'translate-x-full'
-                                        : 'translate-x-0'
-                                    }`}
-                                  />
-                                </div>
-                              ) : (
-                                <div className="border-t border-slate-800/80" />
-                              )}
+                                <span
+                                  aria-hidden="true"
+                                  className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/2 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${
+                                    cardTab === 'avaliacoes'
+                                      ? 'translate-x-full'
+                                      : 'translate-x-0'
+                                  }`}
+                                />
+                              </div>
 
                               {cardTab === 'dados' ? (
                                 <div className="space-y-4 pt-0.5 animate-in fade-in">
@@ -3344,6 +3877,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                         {formatMonthYearDisplay(member.exitDate || '')}
                                       </span>
                                     </div>
+
+                                    {memberReentries.map((period, pIdx) => (
+                                      <div
+                                        key={pIdx}
+                                        className="flex items-center gap-2.5 sm:col-span-2"
+                                      >
+                                        <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                        <span>
+                                          <strong className="text-slate-400">
+                                            {memberReentries.length > 1
+                                              ? `Reingresso ${pIdx + 1}:`
+                                              : 'Reingresso:'}
+                                          </strong>{' '}
+                                          {formatMonthYearDisplay(period.joinedAt)}
+                                          {period.exitDate
+                                            ? ` — ${formatMonthYearDisplay(period.exitDate)}`
+                                            : ''}
+                                        </span>
+                                      </div>
+                                    ))}
 
                                     {ministryTenure && (
                                       <div className="flex items-center gap-2.5 sm:col-span-2">
@@ -3618,11 +4171,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       </button>
                     )}
                   </div>
-                  <MonthYearSelect
-                    value={memberJoinedAt}
-                    onChange={setMemberJoinedAt}
-                    ariaLabelPrefix="Data de entrada"
-                  />
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 min-w-0">
+                      <MonthYearSelect
+                        value={memberJoinedAt}
+                        onChange={setMemberJoinedAt}
+                        ariaLabelPrefix="Data de entrada"
+                      />
+                    </div>
+                    {memberJoinedAt &&
+                      memberExitDate &&
+                      (memberReentryPeriods.length === 0 ||
+                        (Boolean(
+                          memberReentryPeriods[memberReentryPeriods.length - 1]
+                            ?.joinedAt
+                        ) &&
+                          Boolean(
+                            memberReentryPeriods[memberReentryPeriods.length - 1]
+                              ?.exitDate
+                          ))) && (
+                        <button
+                          type="button"
+                          onClick={handleAddReentryPeriod}
+                          title="Incluir período de reingresso"
+                          aria-label="Incluir período de reingresso"
+                          className="w-9 h-9 shrink-0 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      )}
+                  </div>
                 </div>
 
                 {/* 5. Data de saída (opcional — mês/ano) */}
@@ -3647,6 +4225,107 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     ariaLabelPrefix="Data de saída"
                   />
                 </div>
+
+                {/* Períodos de Reingresso (entrada e saída adicionais) */}
+                {memberReentryPeriods.map((period, index) => {
+                  const isLastReentry =
+                    index === memberReentryPeriods.length - 1;
+                  return (
+                    <div
+                      key={index}
+                      className="sm:col-span-2 p-2.5 sm:p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">
+                          {memberReentryPeriods.length > 1
+                            ? `Reingresso ${index + 1}`
+                            : 'Reingresso'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveReentryPeriod(index)}
+                          title="Remover período de reingresso"
+                          aria-label="Remover período de reingresso"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Remover</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="block text-xs font-semibold text-slate-400">
+                              Data de entrada (mês/ano):
+                            </label>
+                            {period.joinedAt && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateReentryPeriod(index, 'joinedAt', '')
+                                }
+                                className="text-[11px] font-semibold text-cyan-400 hover:underline cursor-pointer"
+                              >
+                                Limpar
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 min-w-0">
+                              <MonthYearSelect
+                                value={period.joinedAt || ''}
+                                onChange={(val) =>
+                                  handleUpdateReentryPeriod(index, 'joinedAt', val)
+                                }
+                                ariaLabelPrefix={`Data de entrada do reingresso ${index + 1}`}
+                              />
+                            </div>
+                            {isLastReentry &&
+                              period.joinedAt &&
+                              period.exitDate && (
+                                <button
+                                  type="button"
+                                  onClick={handleAddReentryPeriod}
+                                  title="Incluir outro período de reingresso"
+                                  aria-label="Incluir outro período de reingresso"
+                                  className="w-9 h-9 shrink-0 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <Plus className="w-4 h-4" />
+                                </button>
+                              )}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="block text-xs font-semibold text-slate-400">
+                              Data de saída (mês/ano):
+                            </label>
+                            {period.exitDate && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateReentryPeriod(index, 'exitDate', '')
+                                }
+                                className="text-[11px] font-semibold text-cyan-400 hover:underline cursor-pointer"
+                              >
+                                Limpar
+                              </button>
+                            )}
+                          </div>
+                          <MonthYearSelect
+                            value={period.exitDate || ''}
+                            onChange={(val) =>
+                              handleUpdateReentryPeriod(index, 'exitDate', val)
+                            }
+                            ariaLabelPrefix={`Data de saída do reingresso ${index + 1}`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
 
                 {/* 6. Funções que desempenha: Função principal (+ Ministro) e Funções Complementares */}
                 <div className="sm:col-span-2 space-y-2.5 pt-1">
@@ -3877,75 +4556,168 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           ========================================================================== */}
       {activeTab === 'avaliacao' && (
         <div className="space-y-6">
-          <form onSubmit={handleSaveEvaluation} className="space-y-6">
-            {/* Cabeçalho direto no fundo da página com ícones Salvar, Excluir e Voltar no canto direito */}
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-3 min-w-0">
-                <Mic2 className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
-                <h3 className="text-lg sm:text-xl font-extrabold text-white truncate">
-                  Ficha de Avaliação Técnica Vocal
-                </h3>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  title="Salvar avaliação"
-                  aria-label="Salvar avaliação"
-                  className="p-1.5 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer disabled:opacity-40 flex items-center justify-center"
-                >
-                  <Save className="w-5 h-5" />
-                </button>
-
-                {editingId && isMinistryAdmin && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPendingPermanentDelete({
-                        type: 'evaluation',
-                        evaluationId: editingId,
-                        label: name.trim() || 'esta avaliação vocal',
-                      })
-                    }
-                    title="Excluir avaliação"
-                    aria-label="Excluir avaliação"
-                    className="p-1.5 text-rose-400 hover:text-rose-300 transition-colors cursor-pointer flex items-center justify-center"
-                  >
-                    <Trash2 className="w-5 h-5" />
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const selectedMember =
-                      (evaluatingMemberId
-                        ? members.find((m) => m.id === evaluatingMemberId)
-                        : undefined) ||
-                      members.find(
-                        (m) =>
-                          m.name.trim().toLowerCase() ===
-                          name.trim().toLowerCase()
-                      );
-                    if (selectedMember) {
-                      setExpandedMemberIds({ [selectedMember.id]: true });
-                      setMemberCardActiveTab((prev) => ({
-                        ...prev,
-                        [selectedMember.id]: 'avaliacoes',
-                      }));
-                    }
-                    setActiveTab(selectedMember?.exitDate ? 'historico' : 'pessoas');
-                  }}
-                  title="Voltar"
-                  aria-label="Voltar"
-                  className="p-1.5 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-              </div>
+          {/* Botões de seleção das avaliações (Vocal, Bateria e Instrumentistas) */}
+          <div className="flex flex-col gap-3">
+            {/* Avaliação Vocal */}
+            <div className="flex items-center gap-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (ministrySelectedEvaluationType === 'vocal') {
+                    handleResetForm();
+                    setMinistryEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('none');
+                  } else {
+                    handleResetForm();
+                    setMinistryEvaluationSubView('none');
+                    setMinistryDrumEvaluationSubView('none');
+                    setMinistryInstrumentEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('vocal');
+                  }
+                }}
+                title="Avaliação Vocal"
+                aria-label="Avaliação Vocal considerando critérios técnicos e musicais"
+                aria-pressed={ministrySelectedEvaluationType === 'vocal'}
+                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
+                  ministrySelectedEvaluationType === 'vocal'
+                    ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                    : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 hover:border-cyan-400 text-cyan-400 shadow-sm'
+                }`}
+              >
+                <Mic2 className="w-6 h-6 sm:w-7 sm:h-7" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (ministrySelectedEvaluationType === 'vocal') {
+                    handleResetForm();
+                    setMinistryEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('none');
+                  } else {
+                    handleResetForm();
+                    setMinistryEvaluationSubView('none');
+                    setMinistryDrumEvaluationSubView('none');
+                    setMinistryInstrumentEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('vocal');
+                  }
+                }}
+                className={`text-left text-xs sm:text-sm transition-colors cursor-pointer ${
+                  ministrySelectedEvaluationType === 'vocal'
+                    ? 'text-white font-semibold'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Avaliação Vocal considerando critérios técnicos e musicais
+              </button>
             </div>
 
+            {/* Avaliação Técnica de Bateristas */}
+            <div className="flex items-center gap-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (ministrySelectedEvaluationType === 'bateria') {
+                    setMinistryDrumEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('none');
+                  } else {
+                    handleResetForm();
+                    setMinistryEvaluationSubView('none');
+                    setMinistryDrumEvaluationSubView('none');
+                    setMinistryInstrumentEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('bateria');
+                  }
+                }}
+                title="Avaliação Técnica de Bateristas"
+                aria-label="Avaliação Técnica de Bateristas considerando critérios técnicos e musicais"
+                aria-pressed={ministrySelectedEvaluationType === 'bateria'}
+                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
+                  ministrySelectedEvaluationType === 'bateria'
+                    ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                    : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 hover:border-cyan-400 text-cyan-400 shadow-sm'
+                }`}
+              >
+                <Drum className="w-6 h-6 sm:w-7 sm:h-7" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (ministrySelectedEvaluationType === 'bateria') {
+                    setMinistryDrumEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('none');
+                  } else {
+                    handleResetForm();
+                    setMinistryEvaluationSubView('none');
+                    setMinistryDrumEvaluationSubView('none');
+                    setMinistryInstrumentEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('bateria');
+                  }
+                }}
+                className={`text-left text-xs sm:text-sm transition-colors cursor-pointer ${
+                  ministrySelectedEvaluationType === 'bateria'
+                    ? 'text-white font-semibold'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Avaliação Técnica de Bateristas considerando critérios técnicos e musicais
+              </button>
+            </div>
+
+            {/* Avaliação Técnica de Instrumentistas */}
+            <div className="flex items-center gap-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (ministrySelectedEvaluationType === 'instrumentistas') {
+                    setMinistryInstrumentEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('none');
+                  } else {
+                    handleResetForm();
+                    setMinistryEvaluationSubView('none');
+                    setMinistryDrumEvaluationSubView('none');
+                    setMinistryInstrumentEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('instrumentistas');
+                  }
+                }}
+                title="Avaliação Técnica de Instrumentistas"
+                aria-label="Avaliação Técnica de Instrumentistas considerando critérios técnicos e musicais"
+                aria-pressed={
+                  ministrySelectedEvaluationType === 'instrumentistas'
+                }
+                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
+                  ministrySelectedEvaluationType === 'instrumentistas'
+                    ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                    : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 hover:border-cyan-400 text-cyan-400 shadow-sm'
+                }`}
+              >
+                <ViolaoIcon className="w-6 h-6 sm:w-7 sm:h-7" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (ministrySelectedEvaluationType === 'instrumentistas') {
+                    setMinistryInstrumentEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('none');
+                  } else {
+                    handleResetForm();
+                    setMinistryEvaluationSubView('none');
+                    setMinistryDrumEvaluationSubView('none');
+                    setMinistryInstrumentEvaluationSubView('none');
+                    setMinistrySelectedEvaluationType('instrumentistas');
+                  }
+                }}
+                className={`text-left text-xs sm:text-sm transition-colors cursor-pointer ${
+                  ministrySelectedEvaluationType === 'instrumentistas'
+                    ? 'text-white font-semibold'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Avaliação Técnica de Instrumentistas considerando critérios técnicos e musicais
+              </button>
+            </div>
+          </div>
+
+          {ministrySelectedEvaluationType === 'vocal' && isEvaluationFormOpen && (
+          <form onSubmit={handleSaveEvaluation} className="space-y-6">
             {/* Feedback Error Alert */}
             {feedbackMsg?.type === 'error' && (
               <div className="p-3.5 rounded-2xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-2.5 bg-rose-500/10 border-rose-500/35 text-rose-300">
@@ -4193,35 +4965,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   ? `Preencha todos os critérios para salvar (${evaluatedScoresList.length}/${VOCAL_CRITERIA.length})`
                   : `Todos os ${VOCAL_CRITERIA.length} critérios preenchidos`}
               </span>
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs sm:text-sm font-bold shadow-md transition-all cursor-pointer disabled:opacity-50"
-              >
-                <Save className="w-4 h-4" />
-                <span>{isSaving ? 'Salvando...' : 'Salvar'}</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {editingId && isMinistryAdmin && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPendingPermanentDelete({
+                        type: 'evaluation',
+                        evaluationId: editingId,
+                        label: name.trim() || 'esta avaliação vocal',
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Excluir</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const wasEditing = Boolean(editingId);
+                    handleResetForm();
+                    setMinistryEvaluationSubView(wasEditing ? 'list' : 'none');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-200 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <span>Cancelar</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs sm:text-sm font-bold shadow-md transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{isSaving ? 'Salvando...' : 'Salvar'}</span>
+                </button>
+              </div>
             </div>
           </form>
+          )}
 
-          {/* Lista de Fichas de Avaliação Salvas direto no fundo da página */}
-          {savedEvaluations.length > 0 && (
-            <div className="space-y-4 pt-2">
-              <div className="flex items-center gap-3">
-                <FileText className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
-                <div>
-                  <h3 className="text-lg sm:text-xl font-extrabold text-white">
-                    Fichas de Avaliação Salvas
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Avaliações técnicas registradas no Ministério de Louvor
+          {/* Lista compacta de Fichas de Avaliação Vocal Salvas (exibida apenas ao clicar no ícone de fichas no cabeçalho) */}
+          {ministrySelectedEvaluationType === 'vocal' &&
+            ministryEvaluationSubView === 'list' && (
+            savedEvaluations.length === 0 ? (
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-3 shadow-lg">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center mx-auto">
+                  <Mic2 className="w-6 h-6 text-cyan-400" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm sm:text-base font-bold text-white">
+                    Nenhuma avaliação vocal registrada
+                  </p>
+                  <p className="text-xs sm:text-sm text-slate-400">
+                    Clique no ícone + no canto superior direito para iniciar uma nova avaliação.
                   </p>
                 </div>
               </div>
-
-              <div className="grid grid-cols-1 gap-3">
+            ) : (
+              <div className="grid grid-cols-1 gap-2">
                 {savedEvaluations.map((ev) => {
-                  const isCurrent = editingId === ev.id;
                   const dateStr = ev.updatedAt
                     ? new Date(ev.updatedAt).toLocaleDateString('pt-BR', {
                         day: '2-digit',
@@ -4231,28 +5035,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     : '';
 
                   return (
-                    <div
+                    <button
                       key={ev.id}
-                      className={`p-5 rounded-2xl bg-slate-900 border shadow-lg transition-all flex flex-col justify-between gap-4 ${
-                        isCurrent
-                          ? 'border-cyan-500/60'
-                          : 'border-slate-800 hover:border-slate-700'
-                      }`}
+                      type="button"
+                      onClick={() => handleLoadEvaluation(ev)}
+                      className="w-full text-left px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-cyan-500/40 shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0"
                     >
-                      <div className="space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <h4 className="font-extrabold text-white text-base sm:text-lg leading-snug">
-                            {ev.name}
-                          </h4>
-                          <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-semibold shrink-0">
-                            {ev.classification}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-3 text-xs text-slate-300">
+                      <div className="min-w-0">
+                        <h4 className="font-semibold text-white text-[13.5px] sm:text-[15px] leading-tight truncate">
+                          {ev.name}
+                        </h4>
+                        <div className="flex items-center gap-2 text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5">
                           <span>
-                            <strong className="text-slate-400">Média:</strong>{' '}
-                            <strong className="text-cyan-400">
+                            Nota:{' '}
+                            <strong className="text-cyan-400 font-semibold tabular-nums">
                               {ev.averageScore !== null &&
                               ev.averageScore !== undefined
                                 ? Number(ev.averageScore).toFixed(1)
@@ -4262,46 +5058,86 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                           {dateStr && (
                             <>
                               <span className="text-slate-600">•</span>
-                              <span>
-                                <strong className="text-slate-400">Data:</strong> {dateStr}
-                              </span>
+                              <span className="tabular-nums">{dateStr}</span>
                             </>
                           )}
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800/80">
-                        <button
-                          type="button"
-                          onClick={() => handleLoadEvaluation(ev)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5 text-cyan-400" />
-                          Abrir / Editar
-                        </button>
-
-                        {isMinistryAdmin && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPendingPermanentDelete({
-                                type: 'evaluation',
-                                evaluationId: ev.id,
-                                label: ev.name || 'esta avaliação vocal',
-                              })
-                            }
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Excluir
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                      <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap shrink-0">
+                        {ev.classification}
+                      </span>
+                    </button>
                   );
                 })}
               </div>
-            </div>
+            )
+          )}
+
+          {/* Avaliação Técnica de Bateristas (exibida ao selecionar Bateria na aba Avaliações) */}
+          {ministrySelectedEvaluationType === 'bateria' && (
+            <DrumEvaluationTab
+              hideHeader
+              members={members}
+              savedDrumEvaluations={savedDrumEvaluations}
+              setSavedDrumEvaluations={setSavedDrumEvaluations}
+              setMembers={setMembers}
+              isMinistryAdmin={isMinistryAdmin}
+              memberToEvaluate={drumMemberToEvaluate}
+              onClearMemberToEvaluate={() => setDrumMemberToEvaluate(null)}
+              onSavedForMember={(targetMember) => {
+                setExpandedMemberIds({ [targetMember.id]: true });
+                setMemberCardActiveTab((prev) => ({
+                  ...prev,
+                  [targetMember.id]: 'avaliacoes',
+                }));
+                setActiveTab(isMemberHistory(targetMember) ? 'historico' : 'pessoas');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onRequestDeleteEvaluation={(evaluationId, label) =>
+                setPendingPermanentDelete({
+                  type: 'drum_evaluation',
+                  evaluationId,
+                  label,
+                })
+              }
+              deletedEvaluationIdSignal={deletedDrumEvalSignal}
+            />
+          )}
+
+          {/* Avaliação Técnica de Instrumentistas (exibida ao selecionar Instrumentistas na aba Avaliações) */}
+          {ministrySelectedEvaluationType === 'instrumentistas' && (
+            <InstrumentEvaluationTab
+              hideHeader
+              members={members}
+              savedInstrumentEvaluations={savedInstrumentEvaluations}
+              setSavedInstrumentEvaluations={setSavedInstrumentEvaluations}
+              setMembers={setMembers}
+              isMinistryAdmin={isMinistryAdmin}
+              memberToEvaluate={instrumentMemberToEvaluate}
+              onClearMemberToEvaluate={() =>
+                setInstrumentMemberToEvaluate(null)
+              }
+              onSavedForMember={(targetMember) => {
+                setExpandedMemberIds({ [targetMember.id]: true });
+                setMemberCardActiveTab((prev) => ({
+                  ...prev,
+                  [targetMember.id]: 'avaliacoes',
+                }));
+                setActiveTab(
+                  isMemberHistory(targetMember) ? 'historico' : 'pessoas'
+                );
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onRequestDeleteEvaluation={(evaluationId, label) =>
+                setPendingPermanentDelete({
+                  type: 'instrument_evaluation',
+                  evaluationId,
+                  label,
+                })
+              }
+              deletedEvaluationIdSignal={deletedInstrumentEvalSignal}
+            />
           )}
         </div>
       )}
@@ -4318,75 +5154,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           ========================================================================== */}
       {activeTab === 'relatorios' && isMinistryAdmin && (
         <div className="space-y-6">
-          {/* Cabeçalho Relatórios com ações de exportar e imprimir */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-            <div className="flex items-center gap-3">
-              <FileText className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
-              <div>
-                <h3 className="text-lg sm:text-xl font-extrabold text-white">
-                  Relatórios do Ministério
-                </h3>
-                <p className="text-xs text-slate-400">
-                  Visão consolidada da equipe, tempo de ministério, funções e desempenho vocal
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleExportReportCsv}
-                disabled={reportAnalytics.totalCount === 0}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs font-bold shadow-md transition-all cursor-pointer disabled:opacity-40 whitespace-nowrap"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Exportar CSV</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Printer className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Imprimir</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Seletor de Situação do Relatório (Ativos / Histórico / Todos) */}
-          <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
-              {(
-                [
-                  { id: 'active', label: 'Ativos' },
-                  { id: 'history', label: 'Histórico' },
-                  { id: 'all', label: 'Todos' },
-                ] as { id: 'active' | 'history' | 'all'; label: string }[]
-              ).map((opt) => {
-                const isActive = reportStatusFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setReportStatusFilter(opt.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                      isActive
-                        ? 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-300'
-                        : 'text-slate-400 hover:text-white border border-transparent'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <span className="text-xs text-slate-400 tabular-nums">
-              Exibindo{' '}
-              <strong className="text-white">{reportAnalytics.totalCount}</strong>{' '}
-              {reportAnalytics.totalCount === 1 ? 'integrante' : 'integrantes'}
-            </span>
+          {/* Descrição de Relatórios ao lado do ícone */}
+          <div className="flex items-center gap-2.5">
+            <FileText className="w-5 h-5 text-cyan-400 shrink-0" />
+            <p className="text-xs sm:text-sm text-slate-400">
+              Visão consolidada da equipe, tempo de ministério, funções e desempenho vocal
+            </p>
           </div>
 
           {/* 4 KPIs Consolidados do Relatório */}
@@ -4735,7 +5508,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
                   <tbody className="divide-y divide-slate-800/80">
                     {sortedVocalMatrixRows.map((row) => {
-                      const isHistory = Boolean(row.member.exitDate);
+                      const isHistory = isMemberHistory(row.member);
                       return (
                         <tr
                           key={row.member.id}
@@ -4919,7 +5692,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-800/80">
                     {reportAnalytics.rows.map((row) => {
-                      const isHistory = Boolean(row.member.exitDate);
+                      const isHistory = isMemberHistory(row.member);
+                      const latestExitDate = getMemberLatestExitDate(row.member);
                       return (
                         <tr
                           key={row.member.id}
@@ -4960,8 +5734,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                             {row.member.joinedAt
                               ? formatMonthYearDisplay(row.member.joinedAt)
                               : '—'}
-                            {isHistory && row.member.exitDate
-                              ? ` — ${formatMonthYearDisplay(row.member.exitDate)}`
+                            {isHistory && latestExitDate
+                              ? ` — ${formatMonthYearDisplay(latestExitDate)}`
                               : ''}
                           </td>
                           <td className="py-3 px-3 text-slate-200 font-semibold tabular-nums whitespace-nowrap text-right">
@@ -4995,7 +5769,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       {activeTab === 'configuracoes' && isMinistryAdmin && (
         <div className="space-y-6">
           {/* Cabeçalho Configurações */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <Settings className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
               <div>
@@ -5417,7 +6191,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     ? `O cadastro de "${pendingPermanentDelete.member.name}" será removido permanentemente e não poderá ser recuperado.`
                     : pendingPermanentDelete.type === 'member_vocal_eval'
                       ? `A avaliação vocal de "${pendingPermanentDelete.member.name}" será removida permanentemente.`
-                      : `A avaliação vocal de "${pendingPermanentDelete.label}" será removida permanentemente.`}
+                      : pendingPermanentDelete.type === 'member_drum_eval'
+                        ? `A avaliação de bateria de "${pendingPermanentDelete.member.name}" será removida permanentemente.`
+                        : pendingPermanentDelete.type === 'drum_evaluation'
+                          ? `A avaliação de bateria de "${pendingPermanentDelete.label}" será removida permanentemente.`
+                          : pendingPermanentDelete.type ===
+                              'member_instrument_eval'
+                            ? `A avaliação de instrumentista de "${pendingPermanentDelete.member.name}" será removida permanentemente.`
+                            : pendingPermanentDelete.type ===
+                                'instrument_evaluation'
+                              ? `A avaliação de instrumentista de "${pendingPermanentDelete.label}" será removida permanentemente.`
+                              : `A avaliação vocal de "${pendingPermanentDelete.label}" será removida permanentemente.`}
                 </p>
               </div>
             </div>
@@ -5445,6 +6229,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     ) {
                       await executeDeleteMemberVocalEvaluation(
                         pendingPermanentDelete.member
+                      );
+                    } else if (
+                      pendingPermanentDelete.type === 'member_drum_eval'
+                    ) {
+                      await executeDeleteMemberDrumEvaluation(
+                        pendingPermanentDelete.member
+                      );
+                    } else if (
+                      pendingPermanentDelete.type === 'drum_evaluation'
+                    ) {
+                      await executeDeleteDrumEvaluation(
+                        pendingPermanentDelete.evaluationId
+                      );
+                    } else if (
+                      pendingPermanentDelete.type === 'member_instrument_eval'
+                    ) {
+                      await executeDeleteMemberInstrumentEvaluation(
+                        pendingPermanentDelete.member
+                      );
+                    } else if (
+                      pendingPermanentDelete.type === 'instrument_evaluation'
+                    ) {
+                      await executeDeleteInstrumentEvaluation(
+                        pendingPermanentDelete.evaluationId
                       );
                     } else {
                       await executeDeleteEvaluation(

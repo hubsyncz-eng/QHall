@@ -242,6 +242,49 @@ export interface MemberVocalEvaluationData {
   evaluatedAt: string;
 }
 
+export interface DrumEvaluation {
+  id: string;
+  memberId?: string;
+  name: string;
+  scores: Record<number, number | null>;
+  notes: Record<number, string>;
+  averageScore: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemberDrumEvaluationData {
+  scores: Record<number, number | null>;
+  notes: Record<number, string>;
+  averageScore: number | null;
+  evaluatedAt: string;
+}
+
+export interface InstrumentEvaluation {
+  id: string;
+  memberId?: string;
+  name: string;
+  instrument?: string;
+  scores: Record<number, number | null>;
+  notes: Record<number, string>;
+  averageScore: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemberInstrumentEvaluationData {
+  instrument?: string;
+  scores: Record<number, number | null>;
+  notes: Record<number, string>;
+  averageScore: number | null;
+  evaluatedAt: string;
+}
+
+export interface MinistryMemberPeriod {
+  joinedAt: string; // YYYY-MM
+  exitDate?: string; // YYYY-MM
+}
+
 export interface MinistryMember {
   id: string;
   name: string;
@@ -249,6 +292,7 @@ export interface MinistryMember {
   phone: string;
   joinedAt: string;
   exitDate?: string;
+  reentryPeriods?: MinistryMemberPeriod[];
   roles: string;
   isMinister?: boolean;
   primaryRoles?: string[];
@@ -257,6 +301,8 @@ export interface MinistryMember {
   username?: string;
   password?: string;
   vocalEvaluation?: MemberVocalEvaluationData;
+  drumEvaluation?: MemberDrumEvaluationData;
+  instrumentEvaluation?: MemberInstrumentEvaluationData;
   createdAt: string;
   updatedAt: string;
 }

@@ -20,8 +20,8 @@ import {
   History,
   FileText,
   Speaker,
+  Plus,
 } from 'lucide-react';
-import { ClaveDeSolIcon } from './MinistryRoleIcons.tsx';
 
 interface HeaderProps {
   onOpenAgencyRegisterModal?: () => void;
@@ -44,6 +44,22 @@ export const Header: React.FC<HeaderProps> = () => {
     ministryMemberSearch,
     setMinistryMemberSearch,
     triggerNewMinistryMember,
+    ministryEquipmentSearch,
+    setMinistryEquipmentSearch,
+    triggerNewMinistryEquipment,
+    ministrySelectedEvaluationType,
+    setMinistrySelectedEvaluationType,
+    triggerNewMinistryEvaluation,
+    ministryEvaluationSubView,
+    setMinistryEvaluationSubView,
+    triggerNewMinistryDrumEvaluation,
+    ministryDrumEvaluationSubView,
+    setMinistryDrumEvaluationSubView,
+    triggerNewMinistryInstrumentEvaluation,
+    ministryInstrumentEvaluationSubView,
+    setMinistryInstrumentEvaluationSubView,
+    ministryReportStatusFilter,
+    setMinistryReportStatusFilter,
     theme,
     toggleTheme,
     agencies,
@@ -57,6 +73,7 @@ export const Header: React.FC<HeaderProps> = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isHeaderSearchOpen, setIsHeaderSearchOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuPanelRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isAgencyView =
@@ -87,15 +104,25 @@ export const Header: React.FC<HeaderProps> = () => {
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const insideTrigger = menuRef.current?.contains(target);
+      const insidePanel = menuPanelRef.current?.contains(target);
+      if (!insideTrigger && !insidePanel) {
+        setIsMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
         setIsMenuOpen(false);
       }
     };
     if (isMenuOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isMenuOpen]);
 
@@ -109,11 +136,18 @@ export const Header: React.FC<HeaderProps> = () => {
       ministryActiveView === 'historico' ||
       ministryActiveView === 'incluir_cadastro');
 
+  const isEquipamentosTab =
+    isMasterView && ministryActiveView === 'equipamentos';
+
+  const isAvaliacaoTab =
+    isMasterView && canEvaluateVocal && ministryActiveView === 'avaliacao';
+
+  const isRelatoriosTab =
+    isMasterView && isMinistryAdmin && ministryActiveView === 'relatorios';
+
   useEffect(() => {
-    if (!isPessoasTab) {
-      setIsHeaderSearchOpen(false);
-    }
-  }, [isPessoasTab]);
+    setIsHeaderSearchOpen(false);
+  }, [isPessoasTab, isEquipamentosTab]);
 
   useEffect(() => {
     if (isHeaderSearchOpen && searchInputRef.current) {
@@ -121,43 +155,338 @@ export const Header: React.FC<HeaderProps> = () => {
     }
   }, [isHeaderSearchOpen]);
 
+  interface HeaderMenuEntry {
+    id: string;
+    label: string;
+    icon: React.ReactNode;
+    isActive?: boolean;
+    variant?: 'default' | 'danger';
+    dividerBefore?: boolean;
+    onClick: () => void;
+  }
+
+  const menuEntries: HeaderMenuEntry[] = [];
+
+  if (isAgencyView) {
+    menuEntries.push({
+      id: 'agency-dashboard',
+      label: 'Dashboard',
+      icon: <BarChart3 className="w-4 h-4 text-cyan-400 shrink-0" />,
+      isActive: agencyActiveView === 'dashboard',
+      onClick: () => {
+        setAgencyActiveView(agencyActiveView === 'dashboard' ? 'schedule' : 'dashboard');
+        setIsMenuOpen(false);
+      },
+    });
+
+    if (!currentUser?.isAgencyUser) {
+      menuEntries.push(
+        {
+          id: 'agency-data',
+          label: 'Dados da Agência',
+          icon: <Building2 className="w-4 h-4 text-blue-400 shrink-0" />,
+          onClick: () => {
+            const targetAgencyId =
+              currentUser?.role === 'agency'
+                ? currentUser.agencyId || currentUser.id
+                : currentAgency?.id || currentUser?.agencyId;
+            const targetAgency =
+              agencies.find((a) => a.id === targetAgencyId) ||
+              currentAgency ||
+              agencies[0];
+            openAgencyModal(targetAgency);
+            setIsMenuOpen(false);
+          },
+        },
+        {
+          id: 'agency-partners',
+          label: 'Parceiros',
+          icon: <Users className="w-4 h-4 text-cyan-400 shrink-0" />,
+          isActive: agencyActiveView === 'partners',
+          onClick: () => {
+            setAgencyActiveView(agencyActiveView === 'partners' ? 'schedule' : 'partners');
+            setIsMenuOpen(false);
+          },
+        },
+        {
+          id: 'agency-construtoras',
+          label: 'Construtoras',
+          icon: <Building2 className="w-4 h-4 text-amber-400 shrink-0" />,
+          isActive: agencyActiveView === 'construtoras',
+          onClick: () => {
+            setAgencyActiveView(
+              agencyActiveView === 'construtoras' ? 'schedule' : 'construtoras'
+            );
+            setIsMenuOpen(false);
+          },
+        },
+        {
+          id: 'agency-users',
+          label: 'Usuários',
+          icon: <UserCheck className="w-4 h-4 text-blue-400 shrink-0" />,
+          isActive: agencyActiveView === 'users',
+          onClick: () => {
+            setAgencyActiveView(agencyActiveView === 'users' ? 'schedule' : 'users');
+            setIsMenuOpen(false);
+          },
+        }
+      );
+    }
+  }
+
+  if (isPartnerView) {
+    menuEntries.push(
+      {
+        id: 'partner-dashboard',
+        label: 'Dashboard',
+        icon: <BarChart3 className="w-4 h-4 text-cyan-400 shrink-0" />,
+        isActive: partnerActiveView === 'dashboard',
+        onClick: () => {
+          setPartnerActiveView(partnerActiveView === 'dashboard' ? 'schedule' : 'dashboard');
+          setIsMenuOpen(false);
+        },
+      },
+      {
+        id: 'partner-data',
+        label: 'Dados Cadastrais',
+        icon: <Building2 className="w-4 h-4 text-emerald-400 shrink-0" />,
+        onClick: () => {
+          const activePartnerId =
+            currentUser?.role === 'partner'
+              ? currentUser.partnerId || currentUser.id
+              : currentPartner?.id;
+          const targetPartner =
+            partners.find((p) => p.id === activePartnerId) || currentPartner || partners[0];
+          openPartnerModal(targetPartner);
+          setIsMenuOpen(false);
+        },
+      }
+    );
+  }
+
+  if (isConstrutoraView) {
+    menuEntries.push(
+      {
+        id: 'construtora-dashboard',
+        label: 'Dashboard',
+        icon: <BarChart3 className="w-4 h-4 text-cyan-400 shrink-0" />,
+        isActive: construtoraActiveView === 'dashboard',
+        onClick: () => {
+          setConstrutoraActiveView(
+            construtoraActiveView === 'dashboard' ? 'schedule' : 'dashboard'
+          );
+          setIsMenuOpen(false);
+        },
+      },
+      {
+        id: 'construtora-data',
+        label: 'Dados Cadastrais',
+        icon: <Building className="w-4 h-4 text-amber-400 shrink-0" />,
+        onClick: () => {
+          const activeConstrutoraId =
+            currentUser?.role === 'construtora'
+              ? currentUser.partnerId || currentUser.id
+              : currentPartner?.id;
+          const construtoraList = partners.filter(
+            (p) => p.segment?.toLowerCase() === 'construtora'
+          );
+          const targetConstrutora =
+            partners.find((p) => p.id === activeConstrutoraId) ||
+            (currentPartner?.segment?.toLowerCase() === 'construtora'
+              ? currentPartner
+              : construtoraList[0]);
+          openPartnerModal(targetConstrutora);
+          setIsMenuOpen(false);
+        },
+      },
+      {
+        id: 'construtora-partners',
+        label: 'Parceiros',
+        icon: <Users className="w-4 h-4 text-cyan-400 shrink-0" />,
+        isActive: construtoraActiveView === 'partners',
+        onClick: () => {
+          setConstrutoraActiveView(
+            construtoraActiveView === 'partners' ? 'schedule' : 'partners'
+          );
+          setIsMenuOpen(false);
+        },
+      },
+      {
+        id: 'construtora-empreendimentos',
+        label: 'Empreendimentos',
+        icon: <Building2 className="w-4 h-4 text-amber-400 shrink-0" />,
+        isActive: construtoraActiveView === 'empreendimentos',
+        onClick: () => {
+          setConstrutoraActiveView(
+            construtoraActiveView === 'empreendimentos' ? 'schedule' : 'empreendimentos'
+          );
+          setIsMenuOpen(false);
+        },
+      }
+    );
+  }
+
+  if (isMasterView) {
+    menuEntries.push(
+      {
+        id: 'ministry-home',
+        label: 'Dashboard',
+        icon: <BarChart3 className="w-4 h-4 text-cyan-400 shrink-0" />,
+        isActive: ministryActiveView === 'home',
+        onClick: () => {
+          setMinistryActiveView('home');
+          setIsMenuOpen(false);
+        },
+      },
+      {
+        id: 'ministry-pessoas',
+        label: 'Pessoas',
+        icon: <Users className="w-4 h-4 text-cyan-400 shrink-0" />,
+        isActive:
+          ministryActiveView === 'pessoas' ||
+          ministryActiveView === 'historico' ||
+          ministryActiveView === 'incluir_cadastro',
+        onClick: () => {
+          setMinistryActiveView('pessoas');
+          setIsMenuOpen(false);
+        },
+      }
+    );
+
+    if (canEvaluateVocal) {
+      menuEntries.push({
+        id: 'ministry-avaliacao',
+        label: 'Avaliações',
+        icon: <Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />,
+        isActive: ministryActiveView === 'avaliacao',
+        onClick: () => {
+          setMinistrySelectedEvaluationType('none');
+          setMinistryEvaluationSubView('none');
+          setMinistryDrumEvaluationSubView('none');
+          setMinistryInstrumentEvaluationSubView('none');
+          setMinistryActiveView('avaliacao');
+          setIsMenuOpen(false);
+        },
+      });
+    }
+
+    menuEntries.push({
+      id: 'ministry-equipamentos',
+      label: 'Equipamentos',
+      icon: <Speaker className="w-4 h-4 text-cyan-400 shrink-0" />,
+      isActive: ministryActiveView === 'equipamentos',
+      onClick: () => {
+        setMinistryActiveView('equipamentos');
+        setIsMenuOpen(false);
+      },
+    });
+
+    if (isMinistryAdmin) {
+      menuEntries.push(
+        {
+          id: 'ministry-relatorios',
+          label: 'Relatórios',
+          icon: <FileText className="w-4 h-4 text-cyan-400 shrink-0" />,
+          isActive: ministryActiveView === 'relatorios',
+          onClick: () => {
+            setMinistryActiveView('relatorios');
+            setIsMenuOpen(false);
+          },
+        },
+        {
+          id: 'ministry-configuracoes',
+          label: 'Configurações',
+          icon: <Settings className="w-4 h-4 text-cyan-400 shrink-0" />,
+          isActive: ministryActiveView === 'configuracoes',
+          onClick: () => {
+            setMinistryActiveView('configuracoes');
+            setIsMenuOpen(false);
+          },
+        }
+      );
+    }
+  }
+
+  if (isAgencyView) {
+    menuEntries.push({
+      id: 'agency-settings',
+      label: 'Configurações',
+      icon: <Settings className="w-4 h-4 text-cyan-400 shrink-0" />,
+      isActive: agencyActiveView === 'settings',
+      onClick: () => {
+        setAgencyActiveView(agencyActiveView === 'settings' ? 'schedule' : 'settings');
+        setIsMenuOpen(false);
+      },
+    });
+  }
+
+  if (hasSideMenu) {
+    menuEntries.push(
+      {
+        id: 'toggle-theme',
+        label: theme === 'light' ? 'Modo escuro' : 'Modo claro',
+        icon:
+          theme === 'light' ? (
+            <Moon className="w-4 h-4 text-cyan-400 shrink-0" />
+          ) : (
+            <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+          ),
+        onClick: () => {
+          toggleTheme();
+          setIsMenuOpen(false);
+        },
+      },
+      {
+        id: 'logout',
+        label: 'Sair',
+        icon: <LogOut className="w-4 h-4 text-rose-400 shrink-0" />,
+        variant: 'danger',
+        dividerBefore: true,
+        onClick: () => {
+          setIsMenuOpen(false);
+          logout();
+        },
+      }
+    );
+  }
+
   return (
     <header className="sticky top-0 z-40 bg-slate-900/95 border-b border-slate-800 backdrop-blur-xl text-white shadow-lg transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20 gap-3">
           
-          {/* Logo and Brand (with Agency/Partner/Master Options Menu on Left Icon click) */}
-          <div className="relative flex items-center gap-3" ref={menuRef}>
+          {/* Left Side: 3-Line Menu Trigger + Active Tab Title */}
+          <div className="relative flex items-center gap-2 sm:gap-3 min-w-0" ref={menuRef}>
             
-            {/* Brand Calendar Icon (clickable in all authenticated views to open options menu) */}
-            <button
-              type="button"
-              onClick={() => {
-                if (hasSideMenu) {
-                  setIsMenuOpen((prev) => !prev);
-                }
-              }}
-              title={
-                isMasterView
-                  ? 'Abrir menu de opções'
-                  : isAgencyView
-                    ? 'Abrir menu de opções da agência'
-                    : isPartnerView
-                      ? 'Abrir menu de opções do parceiro'
-                      : isConstrutoraView
-                        ? 'Abrir menu de opções da construtora'
-                        : 'QHall'
-              }
-              className={`syncz-header-logo-box w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-tr from-cyan-500/20 via-blue-500/20 to-indigo-500/20 border border-cyan-500/40 flex items-center justify-center shadow-lg shadow-cyan-500/15 transition-all ${
-                hasSideMenu
-                  ? 'cursor-pointer hover:border-cyan-400 hover:scale-105'
-                  : 'cursor-default'
-              }`}
-            >
-              <ClaveDeSolIcon className="w-6 h-6 text-cyan-400 drop-shadow-sm" />
-            </button>
+            {/* 3-Line Menu Trigger (expands tabs list descending line by line) */}
+            {hasSideMenu && (
+              <button
+                type="button"
+                onClick={() => setIsMenuOpen((prev) => !prev)}
+                aria-expanded={isMenuOpen}
+                aria-label={isMenuOpen ? 'Fechar menu de abas' : 'Expandir menu de abas'}
+                title={isMenuOpen ? 'Fechar menu' : 'Expandir abas'}
+                className="qhall-menu-trigger w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex flex-col items-center justify-center gap-[4.5px] cursor-pointer transition-colors shrink-0"
+              >
+                <span
+                  className={`qhall-hamburger-line block h-[2px] rounded-full ${
+                    isMenuOpen ? 'w-5 translate-y-[6.5px] rotate-45' : 'w-5 sm:w-[22px]'
+                  }`}
+                />
+                <span
+                  className={`qhall-hamburger-line block h-[2px] rounded-full ${
+                    isMenuOpen ? 'w-0 opacity-0' : 'w-5 sm:w-[22px] opacity-100'
+                  }`}
+                />
+                <span
+                  className={`qhall-hamburger-line block h-[2px] rounded-full ${
+                    isMenuOpen ? 'w-5 -translate-y-[6.5px] -rotate-45' : 'w-5 sm:w-[22px]'
+                  }`}
+                />
+              </button>
+            )}
 
-            {/* QHall Brand Title */}
+            {/* Active Tab Title (or Louvor QHall when signed out) */}
             <div
               onClick={() => {
                 if (isMasterView) {
@@ -174,419 +503,53 @@ export const Header: React.FC<HeaderProps> = () => {
                   setIsMenuOpen(false);
                 }
               }}
-              className={
+              className={`min-w-0 ${
                 isMasterView || isAgencyView || isConstrutoraView || isPartnerView
                   ? 'cursor-pointer group'
                   : ''
-              }
+              }`}
             >
-              <h1 className="syncz-brand-title font-extrabold text-xl sm:text-2xl tracking-tight text-transparent bg-clip-text">
-                Louvor QHall
+              <h1 className="syncz-brand-title font-extrabold text-lg sm:text-2xl tracking-tight text-transparent bg-clip-text truncate">
+                {isMasterView
+                  ? ministryActiveView === 'home'
+                    ? 'Dashboard'
+                    : ministryActiveView === 'pessoas' ||
+                        ministryActiveView === 'incluir_cadastro'
+                      ? 'Pessoas'
+                      : ministryActiveView === 'historico'
+                        ? 'Histórico'
+                        : ministryActiveView === 'avaliacao'
+                          ? 'Avaliações'
+                          : ministryActiveView === 'equipamentos'
+                            ? 'Equipamentos'
+                            : ministryActiveView === 'relatorios'
+                              ? 'Relatórios'
+                              : ministryActiveView === 'configuracoes'
+                                ? 'Configurações'
+                                : 'Louvor QHall'
+                  : 'Louvor QHall'}
               </h1>
             </div>
 
-            {/* Agency / Partner View Left Options Bar */}
-            {hasSideMenu && isMenuOpen && (
-              <div className="syncz-agency-menu absolute left-0 top-full mt-2.5 w-56 rounded-2xl bg-slate-900 border border-slate-700/90 shadow-2xl py-2 z-50 overflow-hidden animate-in fade-in">
-                {isAgencyView && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAgencyActiveView(
-                          agencyActiveView === 'dashboard' ? 'schedule' : 'dashboard'
-                        );
-                        setIsMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                        agencyActiveView === 'dashboard'
-                          ? 'bg-cyan-500/20 text-cyan-300'
-                          : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      <BarChart3 className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>Dashboard</span>
-                    </button>
-
-                    {!currentUser?.isAgencyUser && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const targetAgencyId =
-                              currentUser?.role === 'agency'
-                                ? currentUser.agencyId || currentUser.id
-                                : currentAgency?.id || currentUser?.agencyId;
-                            const targetAgency =
-                              agencies.find((a) => a.id === targetAgencyId) ||
-                              currentAgency ||
-                              agencies[0];
-                            openAgencyModal(targetAgency);
-                            setIsMenuOpen(false);
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
-                        >
-                          <Building2 className="w-4 h-4 text-blue-400 shrink-0" />
-                          <span>Dados da Agência</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAgencyActiveView(agencyActiveView === 'partners' ? 'schedule' : 'partners');
-                            setIsMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                            agencyActiveView === 'partners'
-                              ? 'bg-cyan-500/20 text-cyan-300'
-                              : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                          }`}
-                        >
-                          <Users className="w-4 h-4 text-cyan-400 shrink-0" />
-                          <span>Parceiros</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAgencyActiveView(
-                              agencyActiveView === 'construtoras' ? 'schedule' : 'construtoras'
-                            );
-                            setIsMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                            agencyActiveView === 'construtoras'
-                              ? 'bg-cyan-500/20 text-cyan-300'
-                              : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                          }`}
-                        >
-                          <Building2 className="w-4 h-4 text-amber-400 shrink-0" />
-                          <span>Construtoras</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAgencyActiveView(agencyActiveView === 'users' ? 'schedule' : 'users');
-                            setIsMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                            agencyActiveView === 'users'
-                              ? 'bg-cyan-500/20 text-cyan-300'
-                              : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                          }`}
-                        >
-                          <UserCheck className="w-4 h-4 text-blue-400 shrink-0" />
-                          <span>Usuários</span>
-                        </button>
-                      </>
-                    )}
-                  </>
-                )}
-
-                {isPartnerView && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPartnerActiveView(
-                          partnerActiveView === 'dashboard' ? 'schedule' : 'dashboard'
-                        );
-                        setIsMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                        partnerActiveView === 'dashboard'
-                          ? 'bg-cyan-500/20 text-cyan-300'
-                          : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      <BarChart3 className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>Dashboard</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const activePartnerId = currentUser?.role === 'partner' ? (currentUser.partnerId || currentUser.id) : currentPartner?.id;
-                        const targetPartner = partners.find((p) => p.id === activePartnerId) || currentPartner || partners[0];
-                        openPartnerModal(targetPartner);
-                        setIsMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
-                    >
-                      <Building2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>Dados Cadastrais</span>
-                    </button>
-                  </>
-                )}
-
-                {isConstrutoraView && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConstrutoraActiveView(
-                          construtoraActiveView === 'dashboard' ? 'schedule' : 'dashboard'
-                        );
-                        setIsMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                        construtoraActiveView === 'dashboard'
-                          ? 'bg-cyan-500/20 text-cyan-300'
-                          : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      <BarChart3 className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>Dashboard</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const activeConstrutoraId =
-                          currentUser?.role === 'construtora'
-                            ? currentUser.partnerId || currentUser.id
-                            : currentPartner?.id;
-                        const construtoraList = partners.filter(
-                          (p) => p.segment?.toLowerCase() === 'construtora'
-                        );
-                        const targetConstrutora =
-                          partners.find((p) => p.id === activeConstrutoraId) ||
-                          (currentPartner?.segment?.toLowerCase() === 'construtora'
-                            ? currentPartner
-                            : construtoraList[0]);
-                        openPartnerModal(targetConstrutora);
-                        setIsMenuOpen(false);
-                      }}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
-                    >
-                      <Building className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>Dados Cadastrais</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConstrutoraActiveView(
-                          construtoraActiveView === 'partners' ? 'schedule' : 'partners'
-                        );
-                        setIsMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                        construtoraActiveView === 'partners'
-                          ? 'bg-cyan-500/20 text-cyan-300'
-                          : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      <Users className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>Parceiros</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setConstrutoraActiveView(
-                          construtoraActiveView === 'empreendimentos'
-                            ? 'schedule'
-                            : 'empreendimentos'
-                        );
-                        setIsMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                        construtoraActiveView === 'empreendimentos'
-                          ? 'bg-cyan-500/20 text-cyan-300'
-                          : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      <Building2 className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>Empreendimentos</span>
-                    </button>
-                  </>
-                )}
-
-                {isMasterView && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMinistryActiveView('home');
-                        setIsMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                        ministryActiveView === 'home'
-                          ? 'bg-cyan-500/20 text-cyan-300'
-                          : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      <BarChart3 className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>Dashboard</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMinistryActiveView('pessoas');
-                        setIsMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                        ministryActiveView === 'pessoas' ||
-                        ministryActiveView === 'historico' ||
-                        ministryActiveView === 'incluir_cadastro'
-                          ? 'bg-cyan-500/20 text-cyan-300'
-                          : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      <Users className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>Pessoas</span>
-                    </button>
-
-                    {canEvaluateVocal && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMinistryActiveView('avaliacao');
-                          setIsMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                          ministryActiveView === 'avaliacao'
-                            ? 'bg-cyan-500/20 text-cyan-300'
-                            : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                        <span>Avaliação Vocal</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMinistryActiveView('equipamentos');
-                        setIsMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                        ministryActiveView === 'equipamentos'
-                          ? 'bg-cyan-500/20 text-cyan-300'
-                          : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                      }`}
-                    >
-                      <Speaker className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>Equipamentos</span>
-                    </button>
-
-                    {isMinistryAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMinistryActiveView('relatorios');
-                          setIsMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                          ministryActiveView === 'relatorios'
-                            ? 'bg-cyan-500/20 text-cyan-300'
-                            : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <FileText className="w-4 h-4 text-cyan-400 shrink-0" />
-                        <span>Relatórios</span>
-                      </button>
-                    )}
-
-                    {isMinistryAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMinistryActiveView('configuracoes');
-                          setIsMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                          ministryActiveView === 'configuracoes'
-                            ? 'bg-cyan-500/20 text-cyan-300'
-                            : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                        }`}
-                      >
-                        <Settings className="w-4 h-4 text-cyan-400 shrink-0" />
-                        <span>Configurações</span>
-                      </button>
-                    )}
-                  </>
-                )}
-
-                {isAgencyView && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAgencyActiveView(
-                        agencyActiveView === 'settings' ? 'schedule' : 'settings'
-                      );
-                      setIsMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                      agencyActiveView === 'settings'
-                        ? 'bg-cyan-500/20 text-cyan-300'
-                        : 'text-slate-200 hover:bg-slate-800 hover:text-white'
-                    }`}
-                  >
-                    <Settings className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span>Configurações</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    toggleTheme();
-                    setIsMenuOpen(false);
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer"
-                >
-                  {theme === 'light' ? (
-                    <>
-                      <Moon className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>Modo escuro</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sun className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>Modo claro</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="my-1 border-t border-slate-800" />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMenuOpen(false);
-                    logout();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 text-left text-xs sm:text-sm font-semibold text-rose-300 hover:bg-slate-800 hover:text-rose-200 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span>Sair</span>
-                </button>
-              </div>
-            )}
           </div>
 
           {/* Right Side: Pessoas Actions (Pessoas Icon, Cadastrar Pessoa Icon, Lupa Search Icon) or Theme Switcher */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {isPessoasTab && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 {/* Ícone de Pessoas (lista integrantes ativos) */}
                 <button
                   type="button"
                   onClick={() => setMinistryActiveView('pessoas')}
                   title="Pessoas cadastradas"
                   aria-label="Pessoas cadastradas"
-                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
                     ministryActiveView === 'pessoas'
                       ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
                       : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
                   }`}
                 >
-                  <Users className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <Users className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
                 </button>
 
                 {/* Ícone de Histórico (integrantes que não fazem mais parte) */}
@@ -595,13 +558,13 @@ export const Header: React.FC<HeaderProps> = () => {
                   onClick={() => setMinistryActiveView('historico')}
                   title="Histórico de integrantes"
                   aria-label="Histórico de integrantes"
-                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
                     ministryActiveView === 'historico'
                       ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
                       : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
                   }`}
                 >
-                  <History className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <History className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
                 </button>
 
                 {/* Ícone de Cadastrar Pessoa (exclusivo para Administrador) */}
@@ -614,13 +577,13 @@ export const Header: React.FC<HeaderProps> = () => {
                     }}
                     title="Incluir cadastro de pessoa"
                     aria-label="Incluir cadastro de pessoa"
-                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
                       ministryActiveView === 'incluir_cadastro'
                         ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
                         : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
                     }`}
                   >
-                    <UserPlus className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <UserPlus className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
                   </button>
                 )}
 
@@ -635,14 +598,194 @@ export const Header: React.FC<HeaderProps> = () => {
                   }}
                   title="Buscar pelo nome"
                   aria-label="Buscar pelo nome"
-                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
                     isHeaderSearchOpen || ministryMemberSearch.trim().length > 0
                       ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
                       : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
                   }`}
                 >
-                  <Search className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <Search className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
                 </button>
+              </div>
+            )}
+
+            {isEquipamentosTab && (
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                {/* Ícone de Incluir Equipamento (exclusivo para Administrador) */}
+                {isMinistryAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderSearchOpen(false);
+                      triggerNewMinistryEquipment();
+                    }}
+                    title="Incluir equipamento"
+                    aria-label="Incluir equipamento"
+                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white"
+                  >
+                    <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  </button>
+                )}
+
+                {/* Ícone de Lupa para buscar equipamentos */}
+                <button
+                  type="button"
+                  onClick={() => setIsHeaderSearchOpen((prev) => !prev)}
+                  title="Buscar equipamento"
+                  aria-label="Buscar equipamento"
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    isHeaderSearchOpen || ministryEquipmentSearch.trim().length > 0
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Search className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                </button>
+              </div>
+            )}
+
+            {isAvaliacaoTab && ministrySelectedEvaluationType === 'vocal' && (
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                {/* Ícone de Fichas de Avaliação Vocal Salvas */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMinistryEvaluationSubView(
+                      ministryEvaluationSubView === 'list' ? 'none' : 'list'
+                    )
+                  }
+                  title="Fichas de avaliação vocal"
+                  aria-label="Fichas de avaliação vocal"
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    ministryEvaluationSubView === 'list'
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                </button>
+
+                {/* Ícone de Nova Avaliação Vocal */}
+                <button
+                  type="button"
+                  onClick={() => triggerNewMinistryEvaluation()}
+                  title="Nova avaliação vocal"
+                  aria-label="Nova avaliação vocal"
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    ministryEvaluationSubView === 'form'
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                </button>
+              </div>
+            )}
+
+            {isAvaliacaoTab && ministrySelectedEvaluationType === 'bateria' && (
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                {/* Ícone de Fichas de Avaliação de Bateria Salvas */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMinistryDrumEvaluationSubView(
+                      ministryDrumEvaluationSubView === 'list' ? 'none' : 'list'
+                    )
+                  }
+                  title="Fichas de avaliação de bateria"
+                  aria-label="Fichas de avaliação de bateria"
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    ministryDrumEvaluationSubView === 'list'
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                </button>
+
+                {/* Ícone de Nova Avaliação de Bateria */}
+                <button
+                  type="button"
+                  onClick={() => triggerNewMinistryDrumEvaluation()}
+                  title="Nova avaliação de bateria"
+                  aria-label="Nova avaliação de bateria"
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    ministryDrumEvaluationSubView === 'form'
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                </button>
+              </div>
+            )}
+
+            {isAvaliacaoTab &&
+              ministrySelectedEvaluationType === 'instrumentistas' && (
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  {/* Ícone de Fichas de Avaliação de Instrumentistas Salvas */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMinistryInstrumentEvaluationSubView(
+                        ministryInstrumentEvaluationSubView === 'list'
+                          ? 'none'
+                          : 'list'
+                      )
+                    }
+                    title="Fichas de avaliação de instrumentistas"
+                    aria-label="Fichas de avaliação de instrumentistas"
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                      ministryInstrumentEvaluationSubView === 'list'
+                        ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                        : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  </button>
+
+                  {/* Ícone de Nova Avaliação de Instrumentistas */}
+                  <button
+                    type="button"
+                    onClick={() => triggerNewMinistryInstrumentEvaluation()}
+                    title="Nova avaliação de instrumentistas"
+                    aria-label="Nova avaliação de instrumentistas"
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                      ministryInstrumentEvaluationSubView === 'form'
+                        ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                        : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  </button>
+                </div>
+              )}
+
+            {isRelatoriosTab && (
+              <div className="inline-flex items-center gap-0.5 p-0.5 sm:p-1 rounded-xl bg-slate-950/80 border border-slate-700/80">
+                {(
+                  [
+                    { id: 'active', label: 'Ativos' },
+                    { id: 'history', label: 'Histórico' },
+                    { id: 'all', label: 'Todos' },
+                  ] as { id: 'active' | 'history' | 'all'; label: string }[]
+                ).map((opt) => {
+                  const isActive = ministryReportStatusFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setMinistryReportStatusFilter(opt.id)}
+                      className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[10.5px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap border ${
+                        isActive
+                          ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-sm'
+                          : 'border-transparent text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -706,7 +849,66 @@ export const Header: React.FC<HeaderProps> = () => {
             </div>
           </div>
         )}
+
+        {/* Barra de busca no cabeçalho superior (aberta ao clicar no ícone de lupa na aba Equipamentos) */}
+        {isEquipamentosTab && (isHeaderSearchOpen || ministryEquipmentSearch.trim().length > 0) && (
+          <div className="pb-3 pt-1 animate-in fade-in">
+            <div className="relative">
+              <Search className="w-4 h-4 text-cyan-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={ministryEquipmentSearch}
+                onChange={(e) => setMinistryEquipmentSearch(e.target.value)}
+                placeholder="Buscar equipamento, marca, categoria ou situação..."
+                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 transition-colors"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setMinistryEquipmentSearch('');
+                  setIsHeaderSearchOpen(false);
+                }}
+                title="Fechar busca"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 absolute right-2 top-1/2 -translate-y-1/2 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Lista de abas expandida na cor do cabeçalho, encostada no lado esquerdo */}
+      {hasSideMenu && isMenuOpen && (
+        <nav
+          ref={menuPanelRef}
+          aria-label="Navegação de abas"
+          className="qhall-header-menu-panel absolute left-0 top-full w-60 sm:w-64 backdrop-blur-xl py-1.5 flex flex-col z-50"
+        >
+          {menuEntries.map((entry) => (
+            <React.Fragment key={entry.id}>
+              {entry.dividerBefore && (
+                <div className="my-1 border-t border-slate-800/80" />
+              )}
+              <button
+                type="button"
+                onClick={entry.onClick}
+                className={`qhall-header-menu-item w-full flex items-center gap-3 px-5 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                  entry.variant === 'danger'
+                    ? 'text-rose-300 hover:text-rose-200'
+                    : entry.isActive
+                      ? 'qhall-header-menu-item-active text-cyan-300'
+                      : 'text-slate-200 hover:text-white'
+                }`}
+              >
+                {entry.icon}
+                <span className="truncate">{entry.label}</span>
+              </button>
+            </React.Fragment>
+          ))}
+        </nav>
+      )}
     </header>
   );
 };

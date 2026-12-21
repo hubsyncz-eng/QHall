@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   MinistryEquipment,
   EquipmentCategory,
   EquipmentStatus,
 } from '../types/index.ts';
+import { useRealtime } from '../context/RealtimeContext.tsx';
 import {
   db,
   collection,
@@ -13,8 +14,6 @@ import {
 } from '../lib/firebase.ts';
 import {
   Speaker,
-  Plus,
-  Search,
   Edit3,
   Trash2,
   Save,
@@ -22,7 +21,6 @@ import {
   ChevronDown,
   ChevronUp,
   Tag,
-  Wrench,
   AlertCircle,
   FileText,
   Package,
@@ -52,7 +50,6 @@ const EQUIPMENT_STATUSES: EquipmentStatus[] = [
 function serializeEquipmentSnapshot(data: {
   name: string;
   category: EquipmentCategory;
-  brandModel: string;
   quantity: string;
   status: EquipmentStatus;
   notes: string;
@@ -60,7 +57,6 @@ function serializeEquipmentSnapshot(data: {
   return JSON.stringify({
     name: data.name.trim(),
     category: data.category,
-    brandModel: data.brandModel.trim(),
     quantity: Math.max(1, parseInt(data.quantity, 10) || 1),
     status: data.status,
     notes: data.notes.trim(),
@@ -70,7 +66,6 @@ function serializeEquipmentSnapshot(data: {
 const EMPTY_EQUIPMENT_SNAPSHOT = serializeEquipmentSnapshot({
   name: '',
   category: 'Microfones',
-  brandModel: '',
   quantity: '1',
   status: 'Em uso',
   notes: '',
@@ -79,11 +74,10 @@ const EMPTY_EQUIPMENT_SNAPSHOT = serializeEquipmentSnapshot({
 export const EquipmentTab: React.FC<EquipmentTabProps> = ({
   isMinistryAdmin,
 }) => {
+  const { ministryEquipmentSearch, ministryNewEquipmentTrigger } = useRealtime();
   const [equipments, setEquipments] = useState<MinistryEquipment[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const lastHandledTriggerRef = useRef<number>(ministryNewEquipmentTrigger);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -94,7 +88,6 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [eqName, setEqName] = useState('');
   const [eqCategory, setEqCategory] = useState<EquipmentCategory>('Microfones');
-  const [eqBrandModel, setEqBrandModel] = useState('');
   const [eqQuantity, setEqQuantity] = useState('1');
   const [eqStatus, setEqStatus] = useState<EquipmentStatus>('Em uso');
   const [eqNotes, setEqNotes] = useState('');
@@ -132,7 +125,6 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
     const currentSnapshot = serializeEquipmentSnapshot({
       name: eqName,
       category: eqCategory,
-      brandModel: eqBrandModel,
       quantity: eqQuantity,
       status: eqStatus,
       notes: eqNotes,
@@ -141,7 +133,6 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
   }, [
     eqName,
     eqCategory,
-    eqBrandModel,
     eqQuantity,
     eqStatus,
     eqNotes,
@@ -152,7 +143,6 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
     setEditingId(null);
     setEqName('');
     setEqCategory('Microfones');
-    setEqBrandModel('');
     setEqQuantity('1');
     setEqStatus('Em uso');
     setEqNotes('');
@@ -166,10 +156,19 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
     setIsModalOpen(true);
   };
 
+  useEffect(() => {
+    if (
+      isMinistryAdmin &&
+      ministryNewEquipmentTrigger !== lastHandledTriggerRef.current
+    ) {
+      lastHandledTriggerRef.current = ministryNewEquipmentTrigger;
+      openNewModal();
+    }
+  }, [ministryNewEquipmentTrigger, isMinistryAdmin]);
+
   const openEditModal = (item: MinistryEquipment) => {
     const nextName = item.name || '';
     const nextCategory: EquipmentCategory = item.category || 'Outros';
-    const nextBrandModel = item.brandModel || '';
     const nextQuantity = String(item.quantity ?? 1);
     const nextStatus: EquipmentStatus = item.status || 'Em uso';
     const nextNotes = item.notes || '';
@@ -177,7 +176,6 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
     setEditingId(item.id);
     setEqName(nextName);
     setEqCategory(nextCategory);
-    setEqBrandModel(nextBrandModel);
     setEqQuantity(nextQuantity);
     setEqStatus(nextStatus);
     setEqNotes(nextNotes);
@@ -185,7 +183,6 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
       serializeEquipmentSnapshot({
         name: nextName,
         category: nextCategory,
-        brandModel: nextBrandModel,
         quantity: nextQuantity,
         status: nextStatus,
         notes: nextNotes,
@@ -256,7 +253,6 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
         10000,
         Math.max(0, parseInt(eqQuantity, 10) || 1)
       );
-      const trimmedBrand = eqBrandModel.trim().slice(0, 200);
       const trimmedNotes = eqNotes.trim().slice(0, 1000);
 
       const record: MinistryEquipment = {
@@ -265,7 +261,6 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
         category: eqCategory,
         quantity: parsedQty,
         status: eqStatus,
-        ...(trimmedBrand ? { brandModel: trimmedBrand } : {}),
         ...(trimmedNotes ? { notes: trimmedNotes } : {}),
         createdAt: existing?.createdAt || nowIso,
         updatedAt: nowIso,
@@ -315,22 +310,17 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
   };
 
   const filteredEquipments = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = ministryEquipmentSearch.trim().toLowerCase();
+    if (!q) return equipments;
     return equipments.filter((item) => {
-      if (categoryFilter !== 'all' && item.category !== categoryFilter) {
-        return false;
-      }
-      if (statusFilter !== 'all' && item.status !== statusFilter) {
-        return false;
-      }
-      if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
-        (item.brandModel || '').toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q)
+        item.category.toLowerCase().includes(q) ||
+        item.status.toLowerCase().includes(q) ||
+        (item.notes || '').toLowerCase().includes(q)
       );
     });
-  }, [equipments, searchQuery, categoryFilter, statusFilter]);
+  }, [equipments, ministryEquipmentSearch]);
 
   const stats = useMemo(() => {
     const totalUnits = equipments.reduce(
@@ -368,30 +358,12 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Cabeçalho da aba Equipamentos */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-3">
-          <Speaker className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-400 shrink-0" />
-          <div>
-            <h3 className="text-lg sm:text-xl font-extrabold text-white">
-              Equipamentos
-            </h3>
-            <p className="text-xs text-slate-400">
-              Inventário de áudio, instrumentos e acessórios do Ministério de Louvor
-            </p>
-          </div>
-        </div>
-
-        {isMinistryAdmin && (
-          <button
-            type="button"
-            onClick={openNewModal}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs sm:text-sm font-bold shadow-md transition-all cursor-pointer self-start sm:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Novo Equipamento</span>
-          </button>
-        )}
+      {/* Descrição de Equipamentos ao lado do ícone */}
+      <div className="flex items-center gap-2.5">
+        <Speaker className="w-5 h-5 text-cyan-400 shrink-0" />
+        <p className="text-xs sm:text-sm text-slate-400">
+          Inventário de áudio, instrumentos e acessórios.
+        </p>
       </div>
 
       {/* Alerta de Erro */}
@@ -413,85 +385,41 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
       )}
 
       {/* Resumo compacto */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-        <div className="qhall-kpi-card rounded-2xl p-3.5 sm:p-4 space-y-1">
-          <span className="qhall-kpi-label text-[11px] sm:text-xs font-semibold block">
+      <div className="grid grid-cols-3 gap-2">
+        <div className="qhall-kpi-card rounded-xl px-2.5 py-2 sm:px-3 sm:py-2.5">
+          <span className="qhall-kpi-label text-[10px] sm:text-[11px] font-semibold block truncate">
             Itens cadastrados
           </span>
-          <div className="qhall-kpi-value text-xl sm:text-2xl font-extrabold tabular-nums">
+          <div className="qhall-kpi-value text-base sm:text-lg font-extrabold tabular-nums leading-tight mt-0.5">
             {stats.totalItems}
           </div>
-          <span className="qhall-kpi-sub text-[10.5px] sm:text-xs tabular-nums block truncate">
+          <span className="qhall-kpi-sub text-[9.5px] sm:text-[10.5px] tabular-nums block truncate">
             {stats.totalUnits} {stats.totalUnits === 1 ? 'unidade' : 'unidades'}
           </span>
         </div>
 
-        <div className="qhall-kpi-card rounded-2xl p-3.5 sm:p-4 space-y-1">
-          <span className="qhall-kpi-label text-[11px] sm:text-xs font-semibold block">
+        <div className="qhall-kpi-card rounded-xl px-2.5 py-2 sm:px-3 sm:py-2.5">
+          <span className="qhall-kpi-label text-[10px] sm:text-[11px] font-semibold block truncate">
             Em uso
           </span>
-          <div className="text-emerald-400 text-xl sm:text-2xl font-extrabold tabular-nums">
+          <div className="text-emerald-400 text-base sm:text-lg font-extrabold tabular-nums leading-tight mt-0.5">
             {stats.inUseCount}
           </div>
-          <span className="qhall-kpi-sub text-[10.5px] sm:text-xs block truncate">
+          <span className="qhall-kpi-sub text-[9.5px] sm:text-[10.5px] block truncate">
             Operacionais
           </span>
         </div>
 
-        <div className="qhall-kpi-card rounded-2xl p-3.5 sm:p-4 space-y-1">
-          <span className="qhall-kpi-label text-[11px] sm:text-xs font-semibold block">
+        <div className="qhall-kpi-card rounded-xl px-2.5 py-2 sm:px-3 sm:py-2.5">
+          <span className="qhall-kpi-label text-[10px] sm:text-[11px] font-semibold block truncate">
             Manutenção
           </span>
-          <div className="qhall-kpi-value-accent text-xl sm:text-2xl font-extrabold tabular-nums">
+          <div className="qhall-kpi-value-accent text-base sm:text-lg font-extrabold tabular-nums leading-tight mt-0.5">
             {stats.maintenanceCount}
           </div>
-          <span className="qhall-kpi-sub text-[10.5px] sm:text-xs block truncate">
+          <span className="qhall-kpi-sub text-[9.5px] sm:text-[10.5px] block truncate">
             Atenção técnica
           </span>
-        </div>
-      </div>
-
-      {/* Busca e filtros */}
-      <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar equipamento, marca ou categoria..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 text-xs sm:text-sm focus:outline-none focus:border-cyan-500"
-            />
-          </div>
-
-          <select
-            aria-label="Filtrar por categoria"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs sm:text-sm focus:outline-none focus:border-cyan-500 cursor-pointer"
-          >
-            <option value="all">Todas as categorias</option>
-            {EQUIPMENT_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filtrar por situação"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs sm:text-sm focus:outline-none focus:border-cyan-500 cursor-pointer"
-          >
-            <option value="all">Todas as situações</option>
-            {EQUIPMENT_STATUSES.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
         </div>
       </div>
 
@@ -509,20 +437,10 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
             </p>
             <p className="text-xs text-slate-400 max-w-md mx-auto">
               {equipments.length === 0
-                ? 'Cadastre microfones, instrumentos, mesa de som, cabos e acessórios para acompanhar o inventário do ministério.'
-                : 'Tente outro termo de busca ou altere os filtros selecionados.'}
+                ? 'Use o ícone + no cabeçalho para cadastrar microfones, instrumentos, mesa de som e acessórios.'
+                : 'Tente outro termo de pesquisa.'}
             </p>
           </div>
-          {isMinistryAdmin && equipments.length === 0 && (
-            <button
-              type="button"
-              onClick={openNewModal}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-500 to-indigo-600 text-white text-xs sm:text-sm font-bold shadow-md transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Cadastrar Primeiro Equipamento</span>
-            </button>
-          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-2 items-start">
@@ -541,12 +459,17 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
                   }
                   className="flex items-center justify-between gap-2 cursor-pointer select-none min-w-0"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <h4 className="font-normal text-white text-[14.5px] sm:text-[16px] leading-tight truncate">
-                      {item.name}
-                    </h4>
-                    <span className="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">
-                      ×{item.quantity}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h4 className="font-normal text-white text-[14.5px] sm:text-[16px] leading-tight truncate">
+                        {item.name}
+                      </h4>
+                      <span className="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">
+                        ×{item.quantity}
+                      </span>
+                    </div>
+                    <span className="block text-[11px] sm:text-xs text-slate-400 leading-tight truncate mt-0.5">
+                      {item.category}
                     </span>
                   </div>
 
@@ -597,7 +520,7 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
 
                 {isExpanded && (
                   <div className="space-y-3 pt-3 pb-1 border-t border-slate-800/80 animate-in fade-in">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13.5px] sm:text-sm leading-relaxed text-slate-300">
+                    <div className="text-[13.5px] sm:text-sm leading-relaxed text-slate-300">
                       <div className="flex items-center gap-2.5">
                         <Tag className="w-4 h-4 text-cyan-400 shrink-0" />
                         <span>
@@ -605,18 +528,6 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
                           {item.category}
                         </span>
                       </div>
-
-                      {item.brandModel && (
-                        <div className="flex items-center gap-2.5">
-                          <Wrench className="w-4 h-4 text-cyan-400 shrink-0" />
-                          <span>
-                            <strong className="text-slate-400">
-                              Marca / Modelo:
-                            </strong>{' '}
-                            {item.brandModel}
-                          </span>
-                        </div>
-                      )}
                     </div>
 
                     {item.notes && (
@@ -724,10 +635,10 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
               className="space-y-3"
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
-                {/* Nome */}
+                {/* Nome/Marca/Modelo */}
                 <div className="sm:col-span-2 space-y-1">
                   <label className="block text-xs font-semibold text-slate-400">
-                    Nome do equipamento: *
+                    Nome/Marca/Modelo: *
                   </label>
                   <input
                     type="text"
@@ -739,73 +650,61 @@ export const EquipmentTab: React.FC<EquipmentTabProps> = ({
                   />
                 </div>
 
-                {/* Categoria */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-400">
-                    Categoria:
-                  </label>
-                  <select
-                    value={eqCategory}
-                    onChange={(e) =>
-                      setEqCategory(e.target.value as EquipmentCategory)
-                    }
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-cyan-500 text-xs sm:text-sm cursor-pointer"
-                  >
-                    {EQUIPMENT_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                  {/* Categoria */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-slate-400">
+                      Categoria:
+                    </label>
+                    <select
+                      value={eqCategory}
+                      onChange={(e) =>
+                        setEqCategory(e.target.value as EquipmentCategory)
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-cyan-500 text-xs sm:text-sm cursor-pointer"
+                    >
+                      {EQUIPMENT_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                {/* Situação */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-400">
-                    Situação:
-                  </label>
-                  <select
-                    value={eqStatus}
-                    onChange={(e) =>
-                      setEqStatus(e.target.value as EquipmentStatus)
-                    }
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-cyan-500 text-xs sm:text-sm cursor-pointer"
-                  >
-                    {EQUIPMENT_STATUSES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                  {/* Situação */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-slate-400">
+                      Situação:
+                    </label>
+                    <select
+                      value={eqStatus}
+                      onChange={(e) =>
+                        setEqStatus(e.target.value as EquipmentStatus)
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-cyan-500 text-xs sm:text-sm cursor-pointer"
+                    >
+                      {EQUIPMENT_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                {/* Marca / Modelo */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-400">
-                    Marca / Modelo:
-                  </label>
-                  <input
-                    type="text"
-                    value={eqBrandModel}
-                    onChange={(e) => setEqBrandModel(e.target.value)}
-                    placeholder="Ex: Shure SM58 / Roland XPS-30"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 text-xs sm:text-sm"
-                  />
-                </div>
-
-                {/* Quantidade */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-semibold text-slate-400">
-                    Quantidade:
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={10000}
-                    value={eqQuantity}
-                    onChange={(e) => setEqQuantity(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-cyan-500 text-xs sm:text-sm tabular-nums"
-                  />
+                  {/* Quantidade */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-slate-400">
+                      Quantidade:
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      value={eqQuantity}
+                      onChange={(e) => setEqQuantity(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white focus:outline-none focus:border-cyan-500 text-xs sm:text-sm tabular-nums"
+                    />
+                  </div>
                 </div>
 
                 {/* Observações */}

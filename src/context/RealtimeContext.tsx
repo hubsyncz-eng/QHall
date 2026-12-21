@@ -78,6 +78,28 @@ interface RealtimeContextValue {
   setMinistryMemberSearch: (query: string) => void;
   ministryNewMemberTrigger: number;
   triggerNewMinistryMember: () => void;
+  ministryEquipmentSearch: string;
+  setMinistryEquipmentSearch: (query: string) => void;
+  ministryNewEquipmentTrigger: number;
+  triggerNewMinistryEquipment: () => void;
+  ministrySelectedEvaluationType: 'none' | 'vocal' | 'bateria' | 'instrumentistas';
+  setMinistrySelectedEvaluationType: (
+    type: 'none' | 'vocal' | 'bateria' | 'instrumentistas'
+  ) => void;
+  ministryNewEvaluationTrigger: number;
+  triggerNewMinistryEvaluation: () => void;
+  ministryEvaluationSubView: 'none' | 'list' | 'form';
+  setMinistryEvaluationSubView: (view: 'none' | 'list' | 'form') => void;
+  ministryNewDrumEvaluationTrigger: number;
+  triggerNewMinistryDrumEvaluation: () => void;
+  ministryDrumEvaluationSubView: 'none' | 'list' | 'form';
+  setMinistryDrumEvaluationSubView: (view: 'none' | 'list' | 'form') => void;
+  ministryNewInstrumentEvaluationTrigger: number;
+  triggerNewMinistryInstrumentEvaluation: () => void;
+  ministryInstrumentEvaluationSubView: 'none' | 'list' | 'form';
+  setMinistryInstrumentEvaluationSubView: (view: 'none' | 'list' | 'form') => void;
+  ministryReportStatusFilter: 'active' | 'history' | 'all';
+  setMinistryReportStatusFilter: (filter: 'active' | 'history' | 'all') => void;
   loginWithCredentials: (
     username: string,
     password: string,
@@ -438,6 +460,60 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setMinistryNewMemberTrigger((prev) => prev + 1);
     setMinistryActiveView('incluir_cadastro');
   }, []);
+
+  const [ministryEquipmentSearch, setMinistryEquipmentSearch] = useState<string>('');
+  const [ministryNewEquipmentTrigger, setMinistryNewEquipmentTrigger] = useState<number>(0);
+
+  const triggerNewMinistryEquipment = useCallback(() => {
+    setMinistryNewEquipmentTrigger((prev) => prev + 1);
+    setMinistryActiveView('equipamentos');
+  }, []);
+
+  const [ministrySelectedEvaluationType, setMinistrySelectedEvaluationType] =
+    useState<'none' | 'vocal' | 'bateria' | 'instrumentistas'>('none');
+
+  const [ministryNewEvaluationTrigger, setMinistryNewEvaluationTrigger] = useState<number>(0);
+  const [ministryEvaluationSubView, setMinistryEvaluationSubView] = useState<
+    'none' | 'list' | 'form'
+  >('none');
+
+  const triggerNewMinistryEvaluation = useCallback(() => {
+    setMinistrySelectedEvaluationType('vocal');
+    setMinistryNewEvaluationTrigger((prev) => prev + 1);
+    setMinistryEvaluationSubView('form');
+    setMinistryActiveView('avaliacao');
+  }, []);
+
+  const [ministryNewDrumEvaluationTrigger, setMinistryNewDrumEvaluationTrigger] =
+    useState<number>(0);
+  const [ministryDrumEvaluationSubView, setMinistryDrumEvaluationSubView] = useState<
+    'none' | 'list' | 'form'
+  >('none');
+
+  const triggerNewMinistryDrumEvaluation = useCallback(() => {
+    setMinistrySelectedEvaluationType('bateria');
+    setMinistryNewDrumEvaluationTrigger((prev) => prev + 1);
+    setMinistryDrumEvaluationSubView('form');
+  }, []);
+
+  const [
+    ministryNewInstrumentEvaluationTrigger,
+    setMinistryNewInstrumentEvaluationTrigger,
+  ] = useState<number>(0);
+  const [
+    ministryInstrumentEvaluationSubView,
+    setMinistryInstrumentEvaluationSubView,
+  ] = useState<'none' | 'list' | 'form'>('none');
+
+  const triggerNewMinistryInstrumentEvaluation = useCallback(() => {
+    setMinistrySelectedEvaluationType('instrumentistas');
+    setMinistryNewInstrumentEvaluationTrigger((prev) => prev + 1);
+    setMinistryInstrumentEvaluationSubView('form');
+  }, []);
+
+  const [ministryReportStatusFilter, setMinistryReportStatusFilter] = useState<
+    'active' | 'history' | 'all'
+  >('active');
 
   const [toasts, setToasts] = useState<ToastAlert[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
@@ -2449,6 +2525,26 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setMinistryMemberSearch,
         ministryNewMemberTrigger,
         triggerNewMinistryMember,
+        ministryEquipmentSearch,
+        setMinistryEquipmentSearch,
+        ministryNewEquipmentTrigger,
+        triggerNewMinistryEquipment,
+        ministrySelectedEvaluationType,
+        setMinistrySelectedEvaluationType,
+        ministryNewEvaluationTrigger,
+        triggerNewMinistryEvaluation,
+        ministryEvaluationSubView,
+        setMinistryEvaluationSubView,
+        ministryNewDrumEvaluationTrigger,
+        triggerNewMinistryDrumEvaluation,
+        ministryDrumEvaluationSubView,
+        setMinistryDrumEvaluationSubView,
+        ministryNewInstrumentEvaluationTrigger,
+        triggerNewMinistryInstrumentEvaluation,
+        ministryInstrumentEvaluationSubView,
+        setMinistryInstrumentEvaluationSubView,
+        ministryReportStatusFilter,
+        setMinistryReportStatusFilter,
         loginWithCredentials,
         theme,
         toggleTheme,

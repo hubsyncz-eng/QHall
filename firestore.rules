@@ -45,6 +45,49 @@ service cloud.firestore {
       allow get, create, update, delete: if isValidId(evalId);
     }
 
+    function isValidDrumEvaluation(data) {
+      return data.keys().hasAll(['id', 'name', 'scores', 'notes', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'memberId', 'name', 'scores', 'notes', 'averageScore', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        (!('memberId' in data) || (data.memberId is string && data.memberId.size() <= 128)) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+        data.scores is map &&
+        data.notes is map &&
+        (!('averageScore' in data) || data.averageScore == null || (data.averageScore is number && data.averageScore >= 0 && data.averageScore <= 5)) &&
+        data.createdAt is string && data.createdAt.size() <= 60 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 60));
+    }
+
+    match /drum_evaluations/{evalId} {
+      allow list: if true;
+      allow get, delete: if isValidId(evalId);
+      allow create, update: if isValidId(evalId) && isValidDrumEvaluation(request.resource.data);
+    }
+
+    function isValidInstrumentEvaluation(data) {
+      return data.keys().hasAll(['id', 'name', 'scores', 'notes', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'memberId', 'name', 'instrument', 'scores', 'notes', 'averageScore', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        (!('memberId' in data) || (data.memberId is string && data.memberId.size() <= 128)) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+        (!('instrument' in data) || (data.instrument is string && data.instrument.size() <= 80)) &&
+        data.scores is map &&
+        data.notes is map &&
+        (!('averageScore' in data) || data.averageScore == null || (data.averageScore is number && data.averageScore >= 0 && data.averageScore <= 5)) &&
+        data.createdAt is string && data.createdAt.size() <= 60 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 60));
+    }
+
+    match /instrument_evaluations/{evalId} {
+      allow list: if true;
+      allow get, delete: if isValidId(evalId);
+      allow create, update: if isValidId(evalId) && isValidInstrumentEvaluation(request.resource.data);
+    }
+
     function isValidEquipment(data) {
       return data.keys().hasAll(['id', 'name', 'category', 'quantity', 'status', 'createdAt']) &&
         data.keys().hasOnly([

@@ -804,25 +804,58 @@ html.light-mode header .text-emerald-300 {
   color: #10b981 !important;
 }
 
-/* Header Dropdown Menu in Light Mode */
-html.light-mode header .syncz-agency-menu {
-  background-color: #1a1d24 !important;
-  border-color: rgba(148, 163, 184, 0.16) !important;
-  box-shadow: 0 14px 32px -4px rgba(15, 17, 21, 0.5) !important;
+/* Header Expanded Tabs Panel (Seamless Header Color, Flush Left Docked, No Window Look) */
+header .qhall-header-menu-panel,
+html.dark-mode header .qhall-header-menu-panel,
+html.light-mode header .qhall-header-menu-panel {
+  background-color: rgba(15, 17, 21, 0.96) !important;
+  border-right: 1px solid rgba(148, 163, 184, 0.14) !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+  border-top: none !important;
+  border-left: none !important;
+  box-shadow: none !important;
 }
 
-html.light-mode header .syncz-agency-menu .text-slate-200 {
+html.light-mode header .qhall-header-menu-panel .text-slate-200 {
   color: #f8fafc !important;
 }
 
-html.light-mode header .syncz-agency-menu .bg-cyan-500\/20 {
-  background-color: rgba(249, 115, 22, 0.2) !important;
-  color: #f8fafc !important;
+header .qhall-header-menu-item {
+  background-color: transparent !important;
 }
 
-html.light-mode header .syncz-agency-menu button:hover {
-  background-color: #232732 !important;
+header .qhall-header-menu-item:hover {
+  background-color: rgba(255, 255, 255, 0.06) !important;
   color: #ffffff !important;
+}
+
+header .qhall-header-menu-item.qhall-header-menu-item-active {
+  background-color: rgba(249, 115, 22, 0.14) !important;
+  border-left: 2px solid #fb923c !important;
+  color: #fb923c !important;
+}
+
+/* Header 3-Line Menu Trigger */
+header .qhall-menu-trigger {
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+header .qhall-menu-trigger:hover,
+header .qhall-menu-trigger[aria-expanded="true"] {
+  background-color: rgba(249, 115, 22, 0.12);
+  border-color: rgba(249, 115, 22, 0.28);
+}
+
+header .qhall-hamburger-line {
+  background-color: #fb923c !important;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+header .qhall-menu-trigger:hover .qhall-hamburger-line {
+  background-color: #fdba74 !important;
 }
 
 /* Footer Brand Text in Light Mode */
