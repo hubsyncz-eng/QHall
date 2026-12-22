@@ -452,7 +452,7 @@ export const Header: React.FC<HeaderProps> = () => {
 
   return (
     <header className="sticky top-0 z-40 bg-slate-900/95 border-b border-slate-800 backdrop-blur-xl text-white shadow-lg transition-colors duration-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20 gap-3">
           
           {/* Left Side: 3-Line Menu Trigger + Active Tab Title */}
@@ -646,6 +646,27 @@ export const Header: React.FC<HeaderProps> = () => {
 
             {isAvaliacaoTab && ministrySelectedEvaluationType === 'vocal' && (
               <div className="flex items-center gap-1.5 sm:gap-2">
+                {/* Ícone de Comparativo de Avaliação Vocal por Critério */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMinistryEvaluationSubView(
+                      ministryEvaluationSubView === 'comparative'
+                        ? 'none'
+                        : 'comparative'
+                    )
+                  }
+                  title="Comparativo de avaliação vocal"
+                  aria-label="Comparativo de avaliação vocal"
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    ministryEvaluationSubView === 'comparative'
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                </button>
+
                 {/* Ícone de Fichas de Avaliação Vocal Salvas */}
                 <button
                   type="button"
@@ -684,6 +705,27 @@ export const Header: React.FC<HeaderProps> = () => {
 
             {isAvaliacaoTab && ministrySelectedEvaluationType === 'bateria' && (
               <div className="flex items-center gap-1.5 sm:gap-2">
+                {/* Ícone de Comparativo de Avaliação de Bateristas por Critério */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMinistryDrumEvaluationSubView(
+                      ministryDrumEvaluationSubView === 'comparative'
+                        ? 'none'
+                        : 'comparative'
+                    )
+                  }
+                  title="Comparativo de avaliação de bateristas"
+                  aria-label="Comparativo de avaliação de bateristas"
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    ministryDrumEvaluationSubView === 'comparative'
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                </button>
+
                 {/* Ícone de Fichas de Avaliação de Bateria Salvas */}
                 <button
                   type="button"
@@ -723,6 +765,27 @@ export const Header: React.FC<HeaderProps> = () => {
             {isAvaliacaoTab &&
               ministrySelectedEvaluationType === 'instrumentistas' && (
                 <div className="flex items-center gap-1.5 sm:gap-2">
+                  {/* Ícone de Comparativo de Avaliação de Instrumentistas por Critério */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMinistryInstrumentEvaluationSubView(
+                        ministryInstrumentEvaluationSubView === 'comparative'
+                          ? 'none'
+                          : 'comparative'
+                      )
+                    }
+                    title="Comparativo de avaliação de instrumentistas"
+                    aria-label="Comparativo de avaliação de instrumentistas"
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                      ministryInstrumentEvaluationSubView === 'comparative'
+                        ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                        : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  </button>
+
                   {/* Ícone de Fichas de Avaliação de Instrumentistas Salvas */}
                   <button
                     type="button"
@@ -877,38 +940,37 @@ export const Header: React.FC<HeaderProps> = () => {
             </div>
           </div>
         )}
+        {/* Lista de abas expandida na cor do cabeçalho, logo abaixo dos três traços */}
+        {hasSideMenu && isMenuOpen && (
+          <nav
+            ref={menuPanelRef}
+            aria-label="Navegação de abas"
+            className="qhall-header-menu-panel absolute left-0 sm:left-6 lg:left-8 top-full w-60 sm:w-64 backdrop-blur-xl py-1.5 flex flex-col z-50"
+          >
+            {menuEntries.map((entry) => (
+              <React.Fragment key={entry.id}>
+                {entry.dividerBefore && (
+                  <div className="my-1 border-t border-slate-800/80" />
+                )}
+                <button
+                  type="button"
+                  onClick={entry.onClick}
+                  className={`qhall-header-menu-item w-full flex items-center gap-3 px-5 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                    entry.variant === 'danger'
+                      ? 'text-rose-300 hover:text-rose-200'
+                      : entry.isActive
+                        ? 'qhall-header-menu-item-active text-cyan-300'
+                        : 'text-slate-200 hover:text-white'
+                  }`}
+                >
+                  {entry.icon}
+                  <span className="truncate">{entry.label}</span>
+                </button>
+              </React.Fragment>
+            ))}
+          </nav>
+        )}
       </div>
-
-      {/* Lista de abas expandida na cor do cabeçalho, encostada no lado esquerdo */}
-      {hasSideMenu && isMenuOpen && (
-        <nav
-          ref={menuPanelRef}
-          aria-label="Navegação de abas"
-          className="qhall-header-menu-panel absolute left-0 top-full w-60 sm:w-64 backdrop-blur-xl py-1.5 flex flex-col z-50"
-        >
-          {menuEntries.map((entry) => (
-            <React.Fragment key={entry.id}>
-              {entry.dividerBefore && (
-                <div className="my-1 border-t border-slate-800/80" />
-              )}
-              <button
-                type="button"
-                onClick={entry.onClick}
-                className={`qhall-header-menu-item w-full flex items-center gap-3 px-5 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                  entry.variant === 'danger'
-                    ? 'text-rose-300 hover:text-rose-200'
-                    : entry.isActive
-                      ? 'qhall-header-menu-item-active text-cyan-300'
-                      : 'text-slate-200 hover:text-white'
-                }`}
-              >
-                {entry.icon}
-                <span className="truncate">{entry.label}</span>
-              </button>
-            </React.Fragment>
-          ))}
-        </nav>
-      )}
     </header>
   );
 };

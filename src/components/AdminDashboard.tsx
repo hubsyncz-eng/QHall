@@ -70,6 +70,10 @@ import {
   InstrumentEvaluationTab,
   INSTRUMENT_CRITERIA,
 } from './InstrumentEvaluationTab.tsx';
+import {
+  EvaluationComparativeTable,
+  ComparativeMemberRow,
+} from './EvaluationComparativeTable.tsx';
 
 interface AdminDashboardProps {
   onOpenAgencyRegisterModal?: () => void;
@@ -196,6 +200,32 @@ const VOCAL_CRITERIA_SHORT_LABELS: Record<number, string> = {
   8: '8. Timbre',
   9: '9. Preparo',
   10: '10. Microfone',
+};
+
+const DRUM_CRITERIA_SHORT_LABELS: Record<number, string> = {
+  1: '1. Tempo/Click',
+  2: '2. Groove',
+  3: '3. Dinâmica',
+  4: '4. Viradas',
+  5: '5. Coordenação',
+  6: '6. Entrosamento',
+  7: '7. Repertório',
+  8: '8. Timbre',
+  9: '9. Preparo',
+  10: '10. Postura',
+};
+
+const INSTRUMENT_CRITERIA_SHORT_LABELS: Record<number, string> = {
+  1: '1. Tempo/Click',
+  2: '2. Harmonia',
+  3: '3. Execução',
+  4: '4. Dinâmica',
+  5: '5. Timbre',
+  6: '6. Entrosamento',
+  7: '7. Repertório',
+  8: '8. Preparo',
+  9: '9. Postura',
+  10: '10. Autonomia',
 };
 
 const buildEmptyScores = (): Record<number, number | null> => {
@@ -682,7 +712,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     ministryNewEvaluationTrigger,
     ministryEvaluationSubView,
     setMinistryEvaluationSubView,
+    ministryDrumEvaluationSubView,
     setMinistryDrumEvaluationSubView,
+    ministryInstrumentEvaluationSubView,
     setMinistryInstrumentEvaluationSubView,
     ministryReportStatusFilter: reportStatusFilter,
     setMinistryReportStatusFilter: setReportStatusFilter,
@@ -794,10 +826,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   const [reportRoleDistributionMode, setReportRoleDistributionMode] = useState<
     'primary' | 'all'
   >('primary');
-  const [vocalMatrixSort, setVocalMatrixSort] = useState<{
-    key: 'name' | 'average' | number;
-    direction: 'asc' | 'desc';
-  }>({ key: 'name', direction: 'asc' });
 
   // Sync Firestore collections
   useEffect(() => {
@@ -1894,58 +1922,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     reportRoleDistributionMode,
   ]);
 
-  const handleToggleVocalMatrixSort = (key: 'name' | 'average' | number) => {
-    setVocalMatrixSort((prev) => {
-      if (prev.key === key) {
-        return { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' };
-      }
-      return { key, direction: key === 'name' ? 'asc' : 'desc' };
-    });
-  };
-
-  const sortedVocalMatrixRows = useMemo(() => {
-    const rows = [...reportAnalytics.rows];
-    const { key, direction } = vocalMatrixSort;
-    const dir = direction === 'asc' ? 1 : -1;
-
-    return rows.sort((a, b) => {
-      if (key === 'name') {
-        return (
-          (a.member.name || '').localeCompare(b.member.name || '', 'pt-BR', {
-            sensitivity: 'base',
-          }) * dir
-        );
-      }
-
-      const getVal = (row: (typeof rows)[number]): number | null => {
-        if (!row.hasCompletedEval) return null;
-        if (key === 'average') {
-          return typeof row.memberEval?.averageScore === 'number'
-            ? row.memberEval.averageScore
-            : null;
-        }
-        const sc = row.memberEval?.scores?.[key];
-        return typeof sc === 'number' && sc >= 1 && sc <= 5 ? sc : null;
-      };
-
-      const va = getVal(a);
-      const vb = getVal(b);
-      if (va === null && vb === null) {
-        return (a.member.name || '').localeCompare(
-          b.member.name || '',
-          'pt-BR',
-          { sensitivity: 'base' }
-        );
-      }
-      if (va === null) return 1;
-      if (vb === null) return -1;
-      if (va !== vb) return (va - vb) * dir;
-      return (a.member.name || '').localeCompare(b.member.name || '', 'pt-BR', {
-        sensitivity: 'base',
-      });
-    });
-  }, [reportAnalytics.rows, vocalMatrixSort]);
-
   const handleOpenMemberVocalEvaluation = (member: MinistryMember) => {
     setEvaluatingMemberId(member.id);
     setName(member.name || '');
@@ -2215,6 +2191,105 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     return false;
   };
 
+  const vocalComparativeRows = useMemo<ComparativeMemberRow[]>(() => {
+    return members.reduce<ComparativeMemberRow[]>((acc, member) => {
+      const roleStruct = getMemberRoleStructure(member);
+      const selectedRoles = [
+        ...roleStruct.primaryRoles,
+        ...roleStruct.complementaryRoles,
+      ];
+      const isVocalOrMinister =
+        selectedRoles.includes('Vocal') || roleStruct.isMinister;
+      if (!isVocalOrMinister) return acc;
+
+      const memberEval = getMemberVocalEvaluation(member);
+      const hasCompletedEval = hasCompletedVocalEvaluation(member, memberEval);
+      const vocalClassification =
+        memberEval?.classification &&
+        memberEval.classification !== 'Não definida'
+          ? memberEval.classification
+          : null;
+
+      acc.push({
+        member,
+        subtitle: vocalClassification,
+        isHistory: isMemberHistory(member),
+        hasCompletedEval,
+        scores: memberEval?.scores,
+        notes: memberEval?.notes,
+        averageScore:
+          typeof memberEval?.averageScore === 'number'
+            ? memberEval.averageScore
+            : null,
+      });
+      return acc;
+    }, []);
+  }, [members, savedEvaluations]);
+
+  const instrumentComparativeRows = useMemo<ComparativeMemberRow[]>(() => {
+    return members.reduce<ComparativeMemberRow[]>((acc, member) => {
+      const roleStruct = getMemberRoleStructure(member);
+      const selectedRoles = [
+        ...roleStruct.primaryRoles,
+        ...roleStruct.complementaryRoles,
+      ];
+      const instrumentRoles = selectedRoles.filter((role) =>
+        ['Violão', 'Guitarra', 'Baixo', 'Teclado'].includes(role)
+      );
+      if (instrumentRoles.length === 0) return acc;
+
+      const instEval = getMemberInstrumentEvaluation(member);
+      const hasCompletedInst = hasCompletedInstrumentEvaluation(
+        member,
+        instEval
+      );
+      const subtitle =
+        instEval?.instrument?.trim() || instrumentRoles.join(', ');
+
+      acc.push({
+        member,
+        subtitle,
+        isHistory: isMemberHistory(member),
+        hasCompletedEval: hasCompletedInst,
+        scores: instEval?.scores,
+        notes: instEval?.notes,
+        averageScore:
+          typeof instEval?.averageScore === 'number'
+            ? instEval.averageScore
+            : null,
+      });
+      return acc;
+    }, []);
+  }, [members, savedInstrumentEvaluations]);
+
+  const drumComparativeRows = useMemo<ComparativeMemberRow[]>(() => {
+    return members.reduce<ComparativeMemberRow[]>((acc, member) => {
+      const roleStruct = getMemberRoleStructure(member);
+      const selectedRoles = [
+        ...roleStruct.primaryRoles,
+        ...roleStruct.complementaryRoles,
+      ];
+      if (!selectedRoles.includes('Bateria')) return acc;
+
+      const drumEval = getMemberDrumEvaluation(member);
+      const hasCompletedDrum = hasCompletedDrumEvaluation(member, drumEval);
+
+      acc.push({
+        member,
+        subtitle: null,
+        isHistory: isMemberHistory(member),
+        hasCompletedEval: hasCompletedDrum,
+        scores: drumEval?.scores,
+        notes: drumEval?.notes,
+        averageScore:
+          typeof drumEval?.averageScore === 'number'
+            ? drumEval.averageScore
+            : null,
+      });
+      return acc;
+    }, []);
+  }, [members, savedDrumEvaluations]);
+
   const handleOpenMemberInstrumentEvaluation = (member: MinistryMember) => {
     setInstrumentMemberToEvaluate(member);
     setMinistrySelectedEvaluationType('instrumentistas');
@@ -2358,13 +2433,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         <button
           type="button"
           onClick={onOpen}
-          className="w-full text-left px-3.5 py-2.5 rounded-2xl bg-slate-950 border border-slate-800 hover:border-cyan-500/40 shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0"
+          className="w-full text-left px-4 py-3 rounded-2xl bg-slate-950 border border-slate-800 hover:border-cyan-500/40 shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0"
         >
           <div className="min-w-0">
-            <h4 className="font-semibold text-white text-[13.5px] sm:text-[15px] leading-tight truncate">
+            <h4 className="font-semibold text-white text-[15.5px] sm:text-[17px] leading-tight truncate">
               {member.name}
             </h4>
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5">
+            <div className="flex items-center gap-2 text-[13px] sm:text-sm text-slate-400 leading-tight mt-0.5">
               <span>
                 Nota:{' '}
                 <strong className="text-cyan-400 font-semibold tabular-nums">
@@ -2382,7 +2457,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             </div>
           </div>
 
-          <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap shrink-0">
+          <span className="px-2.5 py-1 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0">
             {tagLabel}
           </span>
         </button>
@@ -3357,15 +3432,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 return (
                   <div
                     key={member.id}
-                    className="min-w-0 px-3 sm:px-4 pt-2.5 pb-2.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 shadow-lg transition-all flex flex-col gap-1"
+                    className="min-w-0 px-3.5 sm:px-5 pt-3 pb-3 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 shadow-lg transition-all flex flex-col gap-1"
                   >
                     {/* Linha do Nome (+ ícone Ministro e ícones das funções principais ao lado do nome) e edição/flechinha à direita */}
                     <div
                       onClick={() => toggleExpandMember(member.id)}
                       className="flex items-center justify-between gap-2 cursor-pointer select-none min-w-0"
                     >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <h4 className="font-normal text-white text-[14.5px] sm:text-[16px] leading-tight truncate">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <h4 className="font-medium text-white text-[16px] sm:text-[18px] leading-tight truncate">
                           {member.name}
                         </h4>
                         {roleStruct.isMinister && (
@@ -3376,7 +3451,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                           >
                             {renderRoleIcon(
                               'Ministro',
-                              'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0'
+                              'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
                             )}
                           </span>
                         )}
@@ -3389,7 +3464,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                           >
                             {renderRoleIcon(
                               role,
-                              'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0'
+                              'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
                             )}
                           </span>
                         ))}
@@ -3406,7 +3481,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                             aria-label="Editar cadastro"
                             className="p-1 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
                           >
-                            <Edit3 className="w-4 h-4" />
+                            <Edit3 className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                           </button>
                         )}
                         <button
@@ -3420,9 +3495,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                           className="p-1 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
                         >
                           {isExpanded ? (
-                            <ChevronUp className="w-4 h-4" />
+                            <ChevronUp className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                           ) : (
-                            <ChevronDown className="w-4 h-4" />
+                            <ChevronDown className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                           )}
                         </button>
                       </div>
@@ -3484,9 +3559,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
                             {cardTab === 'dados' ? (
                               <div className="space-y-4 pt-0.5 animate-in fade-in">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 text-[13.5px] sm:text-sm leading-relaxed text-slate-300">
+                                <div className="flex flex-col gap-3 text-[14.5px] sm:text-[15.5px] leading-relaxed text-slate-300">
                                   <div className="flex items-center gap-2.5">
-                                    <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                    <Calendar className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                     <span>
                                       <strong className="text-slate-400">Nascimento:</strong>{' '}
                                       {formatDateDisplay(member.birthDate)}
@@ -3494,7 +3569,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                   </div>
 
                                   <div className="flex items-center gap-2.5">
-                                    <Phone className="w-4 h-4 text-cyan-400 shrink-0" />
+                                    <Phone className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                     <span>
                                       <strong className="text-slate-400">Telefone:</strong>{' '}
                                       {member.phone || 'Não informado'}
@@ -3502,7 +3577,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                   </div>
 
                                   <div className="flex items-center gap-2.5">
-                                    <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                    <Calendar className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                     <span>
                                       <strong className="text-slate-400">
                                         Ingresso no ministério:
@@ -3519,7 +3594,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                       key={pIdx}
                                       className="flex items-center gap-2.5"
                                     >
-                                      <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                      <Calendar className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                       <span>
                                         <strong className="text-slate-400">
                                           {memberReentries.length > 1
@@ -3536,7 +3611,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
                                   {ministryTenure && (
                                     <div className="flex items-center gap-2.5">
-                                      <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                      <Calendar className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                       <span>
                                         <strong className="text-slate-400">
                                           Tempo no ministério:
@@ -3549,8 +3624,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
                                 {/* Funções que desempenha detalhadas */}
                                 <div className="space-y-2 pt-1">
-                                  <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
-                                    <Briefcase className="w-4 h-4 text-cyan-400 shrink-0" />
+                                  <div className="flex items-center gap-2 text-[14.5px] sm:text-[15.5px] font-semibold text-slate-400">
+                                    <Briefcase className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                     <span>Funções que desempenha:</span>
                                   </div>
                                   <div className="space-y-1.5">
@@ -3714,15 +3789,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   return (
                     <div
                       key={member.id}
-                      className="min-w-0 px-3 sm:px-4 pt-2.5 pb-2.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 shadow-lg transition-all flex flex-col gap-1"
+                      className="min-w-0 px-3.5 sm:px-5 pt-3 pb-3 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 shadow-lg transition-all flex flex-col gap-1"
                     >
                       {/* Linha do Nome (+ ícone Ministro e ícones das funções principais ao lado do nome) e edição/flechinha à direita */}
                       <div
                         onClick={() => toggleExpandMember(member.id)}
                         className="flex items-center justify-between gap-2 cursor-pointer select-none min-w-0"
                       >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <h4 className="font-normal text-white text-[14.5px] sm:text-[16px] leading-tight truncate">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <h4 className="font-medium text-white text-[16px] sm:text-[18px] leading-tight truncate">
                             {member.name}
                           </h4>
                           {roleStruct.isMinister && (
@@ -3733,7 +3808,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                             >
                               {renderRoleIcon(
                                 'Ministro',
-                                'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0'
+                                'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
                               )}
                             </span>
                           )}
@@ -3746,7 +3821,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                             >
                               {renderRoleIcon(
                                 role,
-                                'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0'
+                                'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
                               )}
                             </span>
                           ))}
@@ -3763,7 +3838,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                               aria-label="Editar cadastro"
                               className="p-1 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
                             >
-                              <Edit3 className="w-4 h-4" />
+                              <Edit3 className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                             </button>
                           )}
                           <button
@@ -3777,9 +3852,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                             className="p-1 text-cyan-400 hover:opacity-80 transition-opacity cursor-pointer flex items-center justify-center"
                           >
                             {isExpanded ? (
-                              <ChevronUp className="w-4 h-4" />
+                              <ChevronUp className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                             ) : (
-                              <ChevronDown className="w-4 h-4" />
+                              <ChevronDown className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                             )}
                           </button>
                         </div>
@@ -3841,9 +3916,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
                               {cardTab === 'dados' ? (
                                 <div className="space-y-4 pt-0.5 animate-in fade-in">
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 text-[13.5px] sm:text-sm leading-relaxed text-slate-300">
+                                  <div className="flex flex-col gap-3 text-[14.5px] sm:text-[15.5px] leading-relaxed text-slate-300">
                                     <div className="flex items-center gap-2.5">
-                                      <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                      <Calendar className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                       <span>
                                         <strong className="text-slate-400">Nascimento:</strong>{' '}
                                         {formatDateDisplay(member.birthDate)}
@@ -3851,7 +3926,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                     </div>
 
                                     <div className="flex items-center gap-2.5">
-                                      <Phone className="w-4 h-4 text-cyan-400 shrink-0" />
+                                      <Phone className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                       <span>
                                         <strong className="text-slate-400">Telefone:</strong>{' '}
                                         {member.phone || 'Não informado'}
@@ -3859,7 +3934,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                     </div>
 
                                     <div className="flex items-center gap-2.5">
-                                      <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                      <Calendar className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                       <span>
                                         <strong className="text-slate-400">
                                           Ingresso no ministério:
@@ -3869,7 +3944,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                     </div>
 
                                     <div className="flex items-center gap-2.5">
-                                      <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                      <Calendar className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                       <span>
                                         <strong className="text-slate-400">
                                           Saída do ministério:
@@ -3881,9 +3956,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                     {memberReentries.map((period, pIdx) => (
                                       <div
                                         key={pIdx}
-                                        className="flex items-center gap-2.5 sm:col-span-2"
+                                        className="flex items-center gap-2.5"
                                       >
-                                        <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                        <Calendar className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                         <span>
                                           <strong className="text-slate-400">
                                             {memberReentries.length > 1
@@ -3899,8 +3974,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                     ))}
 
                                     {ministryTenure && (
-                                      <div className="flex items-center gap-2.5 sm:col-span-2">
-                                        <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+                                      <div className="flex items-center gap-2.5">
+                                        <Calendar className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                         <span>
                                           <strong className="text-slate-400">
                                             Tempo no ministério:
@@ -3913,8 +3988,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
                                   {/* Funções que desempenha detalhadas */}
                                   <div className="space-y-2 pt-1">
-                                    <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
-                                      <Briefcase className="w-4 h-4 text-cyan-400 shrink-0" />
+                                    <div className="flex items-center gap-2 text-[14.5px] sm:text-[15.5px] font-semibold text-slate-400">
+                                      <Briefcase className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                       <span>Funções que desempenha:</span>
                                     </div>
                                     <div className="space-y-1.5">
@@ -5039,13 +5114,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       key={ev.id}
                       type="button"
                       onClick={() => handleLoadEvaluation(ev)}
-                      className="w-full text-left px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-cyan-500/40 shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0"
+                      className="w-full text-left px-4 py-3 rounded-2xl bg-slate-900 border border-slate-800 hover:border-cyan-500/40 shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0"
                     >
                       <div className="min-w-0">
-                        <h4 className="font-semibold text-white text-[13.5px] sm:text-[15px] leading-tight truncate">
+                        <h4 className="font-semibold text-white text-[15.5px] sm:text-[17px] leading-tight truncate">
                           {ev.name}
                         </h4>
-                        <div className="flex items-center gap-2 text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5">
+                        <div className="flex items-center gap-2 text-[13px] sm:text-sm text-slate-400 leading-tight mt-0.5">
                           <span>
                             Nota:{' '}
                             <strong className="text-cyan-400 font-semibold tabular-nums">
@@ -5064,7 +5139,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                         </div>
                       </div>
 
-                      <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap shrink-0">
+                      <span className="px-2.5 py-1 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0">
                         {ev.classification}
                       </span>
                     </button>
@@ -5074,70 +5149,122 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             )
           )}
 
+          {/* Comparativo de Avaliação Vocal por Critério (exibido ao clicar no ícone de comparativo no cabeçalho) */}
+          {ministrySelectedEvaluationType === 'vocal' &&
+            ministryEvaluationSubView === 'comparative' && (
+              <EvaluationComparativeTable
+                title="Comparativo de Avaliação Vocal por Critério"
+                icon={<Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />}
+                criteria={VOCAL_CRITERIA}
+                shortLabels={VOCAL_CRITERIA_SHORT_LABELS}
+                rows={vocalComparativeRows}
+                emptyMessage="Nenhum integrante com função Vocal ou Ministro encontrado para o filtro selecionado."
+                onSelectMember={(member) =>
+                  handleOpenMemberVocalEvaluation(member)
+                }
+              />
+            )}
+
           {/* Avaliação Técnica de Bateristas (exibida ao selecionar Bateria na aba Avaliações) */}
           {ministrySelectedEvaluationType === 'bateria' && (
-            <DrumEvaluationTab
-              hideHeader
-              members={members}
-              savedDrumEvaluations={savedDrumEvaluations}
-              setSavedDrumEvaluations={setSavedDrumEvaluations}
-              setMembers={setMembers}
-              isMinistryAdmin={isMinistryAdmin}
-              memberToEvaluate={drumMemberToEvaluate}
-              onClearMemberToEvaluate={() => setDrumMemberToEvaluate(null)}
-              onSavedForMember={(targetMember) => {
-                setExpandedMemberIds({ [targetMember.id]: true });
-                setMemberCardActiveTab((prev) => ({
-                  ...prev,
-                  [targetMember.id]: 'avaliacoes',
-                }));
-                setActiveTab(isMemberHistory(targetMember) ? 'historico' : 'pessoas');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onRequestDeleteEvaluation={(evaluationId, label) =>
-                setPendingPermanentDelete({
-                  type: 'drum_evaluation',
-                  evaluationId,
-                  label,
-                })
-              }
-              deletedEvaluationIdSignal={deletedDrumEvalSignal}
-            />
+            <>
+              <DrumEvaluationTab
+                hideHeader
+                members={members}
+                savedDrumEvaluations={savedDrumEvaluations}
+                setSavedDrumEvaluations={setSavedDrumEvaluations}
+                setMembers={setMembers}
+                isMinistryAdmin={isMinistryAdmin}
+                memberToEvaluate={drumMemberToEvaluate}
+                onClearMemberToEvaluate={() => setDrumMemberToEvaluate(null)}
+                onSavedForMember={(targetMember) => {
+                  setExpandedMemberIds({ [targetMember.id]: true });
+                  setMemberCardActiveTab((prev) => ({
+                    ...prev,
+                    [targetMember.id]: 'avaliacoes',
+                  }));
+                  setActiveTab(
+                    isMemberHistory(targetMember) ? 'historico' : 'pessoas'
+                  );
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onRequestDeleteEvaluation={(evaluationId, label) =>
+                  setPendingPermanentDelete({
+                    type: 'drum_evaluation',
+                    evaluationId,
+                    label,
+                  })
+                }
+                deletedEvaluationIdSignal={deletedDrumEvalSignal}
+              />
+
+              {ministryDrumEvaluationSubView === 'comparative' && (
+                <EvaluationComparativeTable
+                  title="Comparativo de Avaliação de Bateristas por Critério"
+                  icon={<Drum className="w-4 h-4 text-cyan-400 shrink-0" />}
+                  criteria={DRUM_CRITERIA}
+                  shortLabels={DRUM_CRITERIA_SHORT_LABELS}
+                  rows={drumComparativeRows}
+                  emptyMessage="Nenhum integrante com função de Baterista encontrado para o filtro selecionado."
+                  onSelectMember={(member) =>
+                    handleOpenMemberDrumEvaluation(member)
+                  }
+                />
+              )}
+            </>
           )}
 
           {/* Avaliação Técnica de Instrumentistas (exibida ao selecionar Instrumentistas na aba Avaliações) */}
           {ministrySelectedEvaluationType === 'instrumentistas' && (
-            <InstrumentEvaluationTab
-              hideHeader
-              members={members}
-              savedInstrumentEvaluations={savedInstrumentEvaluations}
-              setSavedInstrumentEvaluations={setSavedInstrumentEvaluations}
-              setMembers={setMembers}
-              isMinistryAdmin={isMinistryAdmin}
-              memberToEvaluate={instrumentMemberToEvaluate}
-              onClearMemberToEvaluate={() =>
-                setInstrumentMemberToEvaluate(null)
-              }
-              onSavedForMember={(targetMember) => {
-                setExpandedMemberIds({ [targetMember.id]: true });
-                setMemberCardActiveTab((prev) => ({
-                  ...prev,
-                  [targetMember.id]: 'avaliacoes',
-                }));
-                setActiveTab(
-                  isMemberHistory(targetMember) ? 'historico' : 'pessoas'
-                );
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              onRequestDeleteEvaluation={(evaluationId, label) =>
-                setPendingPermanentDelete({
-                  type: 'instrument_evaluation',
-                  evaluationId,
-                  label,
-                })
-              }
-              deletedEvaluationIdSignal={deletedInstrumentEvalSignal}
-            />
+            <>
+              <InstrumentEvaluationTab
+                hideHeader
+                members={members}
+                savedInstrumentEvaluations={savedInstrumentEvaluations}
+                setSavedInstrumentEvaluations={setSavedInstrumentEvaluations}
+                setMembers={setMembers}
+                isMinistryAdmin={isMinistryAdmin}
+                memberToEvaluate={instrumentMemberToEvaluate}
+                onClearMemberToEvaluate={() =>
+                  setInstrumentMemberToEvaluate(null)
+                }
+                onSavedForMember={(targetMember) => {
+                  setExpandedMemberIds({ [targetMember.id]: true });
+                  setMemberCardActiveTab((prev) => ({
+                    ...prev,
+                    [targetMember.id]: 'avaliacoes',
+                  }));
+                  setActiveTab(
+                    isMemberHistory(targetMember) ? 'historico' : 'pessoas'
+                  );
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onRequestDeleteEvaluation={(evaluationId, label) =>
+                  setPendingPermanentDelete({
+                    type: 'instrument_evaluation',
+                    evaluationId,
+                    label,
+                  })
+                }
+                deletedEvaluationIdSignal={deletedInstrumentEvalSignal}
+              />
+
+              {ministryInstrumentEvaluationSubView === 'comparative' && (
+                <EvaluationComparativeTable
+                  title="Comparativo de Avaliação de Instrumentistas por Critério"
+                  icon={
+                    <ViolaoIcon className="w-4 h-4 text-cyan-400 shrink-0" />
+                  }
+                  criteria={INSTRUMENT_CRITERIA}
+                  shortLabels={INSTRUMENT_CRITERIA_SHORT_LABELS}
+                  rows={instrumentComparativeRows}
+                  emptyMessage="Nenhum integrante com função de Instrumentista encontrado para o filtro selecionado."
+                  onSelectMember={(member) =>
+                    handleOpenMemberInstrumentEvaluation(member)
+                  }
+                />
+              )}
+            </>
           )}
         </div>
       )}
@@ -5401,231 +5528,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                     </div>
                   </div>
                 ))}
-              </div>
-            )}
-          </div>
-
-          {/* Tabela Comparativa de Avaliação Vocal por Critério (Todos os Integrantes) */}
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 shadow-lg overflow-hidden">
-            <div className="p-5 border-b border-slate-800 flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-2">
-                <Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                <div>
-                  <h4 className="font-extrabold text-white text-sm sm:text-base">
-                    Comparativo de Avaliação Vocal por Critério
-                  </h4>
-                  <p className="text-[11px] text-slate-400">
-                    Compare as notas de 1 a 5 de cada integrante item por item · clique no cabeçalho para ordenar
-                  </p>
-                </div>
-              </div>
-              <span className="text-xs text-slate-400 tabular-nums">
-                {reportAnalytics.evaluatedCount} de {reportAnalytics.totalCount} avaliados
-              </span>
-            </div>
-
-            {sortedVocalMatrixRows.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400">
-                Nenhum integrante encontrado para os filtros selecionados.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="sticky left-0 z-10 bg-slate-900 py-3 px-4 font-semibold whitespace-nowrap border-r border-slate-800/80 min-w-[170px]">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleVocalMatrixSort('name')}
-                          className={`inline-flex items-center gap-1 cursor-pointer hover:text-white transition-colors ${
-                            vocalMatrixSort.key === 'name'
-                              ? 'text-cyan-400'
-                              : ''
-                          }`}
-                        >
-                          <span>Integrante</span>
-                          {vocalMatrixSort.key === 'name' && (
-                            <span aria-hidden="true">
-                              {vocalMatrixSort.direction === 'asc' ? '↑' : '↓'}
-                            </span>
-                          )}
-                        </button>
-                      </th>
-
-                      {VOCAL_CRITERIA.map((criterion) => {
-                        const isSorted = vocalMatrixSort.key === criterion.id;
-                        return (
-                          <th
-                            key={criterion.id}
-                            title={criterion.title}
-                            className="py-3 px-2.5 font-semibold whitespace-nowrap text-center"
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleToggleVocalMatrixSort(criterion.id)
-                              }
-                              className={`inline-flex items-center justify-center gap-1 cursor-pointer hover:text-white transition-colors ${
-                                isSorted ? 'text-cyan-400' : ''
-                              }`}
-                            >
-                              <span>
-                                {VOCAL_CRITERIA_SHORT_LABELS[criterion.id] ||
-                                  criterion.title}
-                              </span>
-                              {isSorted && (
-                                <span aria-hidden="true">
-                                  {vocalMatrixSort.direction === 'asc'
-                                    ? '↑'
-                                    : '↓'}
-                                </span>
-                              )}
-                            </button>
-                          </th>
-                        );
-                      })}
-
-                      <th className="py-3 px-4 font-semibold whitespace-nowrap text-right border-l border-slate-800/80">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleVocalMatrixSort('average')}
-                          className={`inline-flex items-center justify-end gap-1 cursor-pointer hover:text-white transition-colors ${
-                            vocalMatrixSort.key === 'average'
-                              ? 'text-cyan-400'
-                              : ''
-                          }`}
-                        >
-                          <span>Média</span>
-                          {vocalMatrixSort.key === 'average' && (
-                            <span aria-hidden="true">
-                              {vocalMatrixSort.direction === 'asc' ? '↑' : '↓'}
-                            </span>
-                          )}
-                        </button>
-                      </th>
-                    </tr>
-                  </thead>
-
-                  <tbody className="divide-y divide-slate-800/80">
-                    {sortedVocalMatrixRows.map((row) => {
-                      const isHistory = isMemberHistory(row.member);
-                      return (
-                        <tr
-                          key={row.member.id}
-                          onClick={() => {
-                            setExpandedMemberIds({ [row.member.id]: true });
-                            setMemberCardActiveTab((prev) => ({
-                              ...prev,
-                              [row.member.id]: 'avaliacoes',
-                            }));
-                            setActiveTab(isHistory ? 'historico' : 'pessoas');
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className="hover:bg-slate-800/50 transition-colors cursor-pointer"
-                        >
-                          <td className="sticky left-0 z-10 bg-slate-900 py-2.5 px-4 border-r border-slate-800/80 whitespace-nowrap">
-                            <div className="font-bold text-white leading-tight">
-                              {row.member.name}
-                            </div>
-                            {(row.vocalClassification || isHistory) && (
-                              <div className="text-[10px] text-slate-400 leading-tight mt-0.5">
-                                {[
-                                  row.vocalClassification,
-                                  isHistory ? 'Histórico' : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </div>
-                            )}
-                          </td>
-
-                          {VOCAL_CRITERIA.map((criterion) => {
-                            const rawScore = row.hasCompletedEval
-                              ? row.memberEval?.scores?.[criterion.id]
-                              : null;
-                            const score =
-                              typeof rawScore === 'number' &&
-                              rawScore >= 1 &&
-                              rawScore <= 5
-                                ? rawScore
-                                : null;
-                            const note = row.hasCompletedEval
-                              ? row.memberEval?.notes?.[criterion.id]?.trim()
-                              : '';
-                            const scaleLabel = score
-                              ? EVALUATION_SCALE.find((s) => s.score === score)
-                                  ?.label
-                              : null;
-                            const tooltip = score
-                              ? `${criterion.title}: Nota ${score}${scaleLabel ? ` (${scaleLabel})` : ''}${note ? ` — ${note}` : ''}`
-                              : `${criterion.title}: Avaliação pendente`;
-
-                            return (
-                              <td
-                                key={criterion.id}
-                                title={tooltip}
-                                className="py-2.5 px-2.5 text-center tabular-nums whitespace-nowrap"
-                              >
-                                {score !== null ? (
-                                  <span
-                                    className={
-                                      score >= 4
-                                        ? 'text-emerald-400 font-extrabold'
-                                        : score === 3
-                                          ? 'text-amber-400 font-bold'
-                                          : 'text-rose-400 font-bold'
-                                    }
-                                  >
-                                    {score}
-                                  </span>
-                                ) : (
-                                  <span className="text-slate-500">—</span>
-                                )}
-                              </td>
-                            );
-                          })}
-
-                          <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap border-l border-slate-800/80">
-                            {row.hasCompletedEval &&
-                            row.memberEval?.averageScore !== null &&
-                            row.memberEval?.averageScore !== undefined ? (
-                              <span className="font-extrabold text-amber-400">
-                                {Number(row.memberEval.averageScore).toFixed(1)}
-                              </span>
-                            ) : (
-                              <span className="text-slate-500">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-
-                  {reportAnalytics.evaluatedCount > 0 && (
-                    <tfoot>
-                      <tr className="border-t border-slate-700/80 bg-slate-950 font-bold">
-                        <td className="sticky left-0 z-10 bg-slate-950 py-3 px-4 text-slate-300 whitespace-nowrap border-r border-slate-800/80">
-                          Média da Equipe
-                        </td>
-                        {reportAnalytics.criteriaAverages.map((crit) => (
-                          <td
-                            key={crit.id}
-                            className="py-3 px-2.5 text-center tabular-nums text-amber-400 whitespace-nowrap"
-                          >
-                            {crit.average !== null
-                              ? crit.average.toFixed(1)
-                              : '—'}
-                          </td>
-                        ))}
-                        <td className="py-3 px-4 text-right tabular-nums text-amber-400 font-extrabold whitespace-nowrap border-l border-slate-800/80">
-                          {reportAnalytics.overallVocalAverage !== null
-                            ? reportAnalytics.overallVocalAverage.toFixed(1)
-                            : '—'}
-                        </td>
-                      </tr>
-                    </tfoot>
-                  )}
-                </table>
               </div>
             )}
           </div>

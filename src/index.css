@@ -804,7 +804,7 @@ html.light-mode header .text-emerald-300 {
   color: #10b981 !important;
 }
 
-/* Header Expanded Tabs Panel (Seamless Header Color, Flush Left Docked, No Window Look) */
+/* Header Expanded Tabs Panel (Seamless Header Color, Aligned Under 3-Line Trigger on Desktop) */
 header .qhall-header-menu-panel,
 html.dark-mode header .qhall-header-menu-panel,
 html.light-mode header .qhall-header-menu-panel {
@@ -814,6 +814,17 @@ html.light-mode header .qhall-header-menu-panel {
   border-top: none !important;
   border-left: none !important;
   box-shadow: none !important;
+}
+
+@media (min-width: 640px) {
+  header .qhall-header-menu-panel,
+  html.dark-mode header .qhall-header-menu-panel,
+  html.light-mode header .qhall-header-menu-panel {
+    border-left: 1px solid rgba(148, 163, 184, 0.14) !important;
+    border-bottom-left-radius: 0.75rem;
+    border-bottom-right-radius: 0.75rem;
+    box-shadow: 0 18px 36px rgba(0, 0, 0, 0.38) !important;
+  }
 }
 
 html.light-mode header .qhall-header-menu-panel .text-slate-200 {

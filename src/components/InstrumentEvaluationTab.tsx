@@ -862,13 +862,13 @@ export const InstrumentEvaluationTab: React.FC<InstrumentEvaluationTabProps> = (
                   key={ev.id}
                   type="button"
                   onClick={() => handleLoadEvaluation(ev)}
-                  className="w-full text-left px-3.5 py-2.5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-cyan-500/40 shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0"
+                  className="w-full text-left px-4 py-3 rounded-2xl bg-slate-900 border border-slate-800 hover:border-cyan-500/40 shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0"
                 >
                   <div className="min-w-0">
-                    <h4 className="font-semibold text-white text-[13.5px] sm:text-[15px] leading-tight truncate">
+                    <h4 className="font-semibold text-white text-[15.5px] sm:text-[17px] leading-tight truncate">
                       {ev.name}
                     </h4>
-                    <div className="flex items-center gap-2 text-[11px] sm:text-xs text-slate-400 leading-tight mt-0.5">
+                    <div className="flex items-center gap-2 text-[13px] sm:text-sm text-slate-400 leading-tight mt-0.5">
                       <span>
                         Nota:{' '}
                         <strong className="text-cyan-400 font-semibold tabular-nums">
@@ -887,7 +887,7 @@ export const InstrumentEvaluationTab: React.FC<InstrumentEvaluationTabProps> = (
                     </div>
                   </div>
 
-                  <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap shrink-0">
+                  <span className="px-2.5 py-1 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0">
                     {ev.instrument?.trim() || 'Instrumentista'}
                   </span>
                 </button>

@@ -88,16 +88,22 @@ interface RealtimeContextValue {
   ) => void;
   ministryNewEvaluationTrigger: number;
   triggerNewMinistryEvaluation: () => void;
-  ministryEvaluationSubView: 'none' | 'list' | 'form';
-  setMinistryEvaluationSubView: (view: 'none' | 'list' | 'form') => void;
+  ministryEvaluationSubView: 'none' | 'list' | 'form' | 'comparative';
+  setMinistryEvaluationSubView: (
+    view: 'none' | 'list' | 'form' | 'comparative'
+  ) => void;
   ministryNewDrumEvaluationTrigger: number;
   triggerNewMinistryDrumEvaluation: () => void;
-  ministryDrumEvaluationSubView: 'none' | 'list' | 'form';
-  setMinistryDrumEvaluationSubView: (view: 'none' | 'list' | 'form') => void;
+  ministryDrumEvaluationSubView: 'none' | 'list' | 'form' | 'comparative';
+  setMinistryDrumEvaluationSubView: (
+    view: 'none' | 'list' | 'form' | 'comparative'
+  ) => void;
   ministryNewInstrumentEvaluationTrigger: number;
   triggerNewMinistryInstrumentEvaluation: () => void;
-  ministryInstrumentEvaluationSubView: 'none' | 'list' | 'form';
-  setMinistryInstrumentEvaluationSubView: (view: 'none' | 'list' | 'form') => void;
+  ministryInstrumentEvaluationSubView: 'none' | 'list' | 'form' | 'comparative';
+  setMinistryInstrumentEvaluationSubView: (
+    view: 'none' | 'list' | 'form' | 'comparative'
+  ) => void;
   ministryReportStatusFilter: 'active' | 'history' | 'all';
   setMinistryReportStatusFilter: (filter: 'active' | 'history' | 'all') => void;
   loginWithCredentials: (
@@ -474,7 +480,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [ministryNewEvaluationTrigger, setMinistryNewEvaluationTrigger] = useState<number>(0);
   const [ministryEvaluationSubView, setMinistryEvaluationSubView] = useState<
-    'none' | 'list' | 'form'
+    'none' | 'list' | 'form' | 'comparative'
   >('none');
 
   const triggerNewMinistryEvaluation = useCallback(() => {
@@ -487,7 +493,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [ministryNewDrumEvaluationTrigger, setMinistryNewDrumEvaluationTrigger] =
     useState<number>(0);
   const [ministryDrumEvaluationSubView, setMinistryDrumEvaluationSubView] = useState<
-    'none' | 'list' | 'form'
+    'none' | 'list' | 'form' | 'comparative'
   >('none');
 
   const triggerNewMinistryDrumEvaluation = useCallback(() => {
@@ -503,7 +509,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [
     ministryInstrumentEvaluationSubView,
     setMinistryInstrumentEvaluationSubView,
-  ] = useState<'none' | 'list' | 'form'>('none');
+  ] = useState<'none' | 'list' | 'form' | 'comparative'>('none');
 
   const triggerNewMinistryInstrumentEvaluation = useCallback(() => {
     setMinistrySelectedEvaluationType('instrumentistas');
