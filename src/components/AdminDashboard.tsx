@@ -2290,6 +2290,281 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     }, []);
   }, [members, savedDrumEvaluations]);
 
+  const handleQuickUpdateVocalScore = async (
+    member: MinistryMember,
+    criterionId: number,
+    newScore: number
+  ) => {
+    if (!canEvaluateVocal || newScore < 1 || newScore > 5) return;
+    const nowIso = new Date().toISOString();
+    const existingEval = savedEvaluations.find(
+      (ev) =>
+        ev.id === `vocal_${member.id}` ||
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    const embeddedEval = member.vocalEvaluation;
+
+    const nextScores: Record<number, number | null> = {
+      ...buildEmptyScores(),
+      ...(existingEval?.scores || {}),
+      ...(embeddedEval?.scores || {}),
+      [criterionId]: newScore,
+    };
+    const nextNotes: Record<number, string> = {
+      ...buildEmptyNotes(),
+      ...(existingEval?.notes || {}),
+      ...(embeddedEval?.notes || {}),
+    };
+    const validVals = Object.values(nextScores).filter(
+      (v): v is number => typeof v === 'number' && v >= 1 && v <= 5
+    );
+    const nextAvg =
+      validVals.length > 0
+        ? Number(
+            (
+              validVals.reduce((acc, n) => acc + n, 0) / validVals.length
+            ).toFixed(2)
+          )
+        : null;
+
+    const evalId = existingEval?.id || `vocal_${member.id}`;
+    const classificationVal: VocalClassification =
+      embeddedEval?.classification ||
+      existingEval?.classification ||
+      'Não definida';
+
+    const updatedEval: VocalEvaluation = {
+      id: evalId,
+      memberId: member.id,
+      name: member.name,
+      classification: classificationVal,
+      scores: nextScores,
+      notes: nextNotes,
+      averageScore: nextAvg,
+      createdAt: existingEval?.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    const updatedMemberEval: MemberVocalEvaluationData = {
+      classification: classificationVal,
+      scores: nextScores,
+      notes: nextNotes,
+      averageScore: nextAvg,
+      evaluatedAt: nowIso,
+    };
+
+    const updatedMember: MinistryMember = {
+      ...member,
+      vocalEvaluation: updatedMemberEval,
+      updatedAt: nowIso,
+    };
+
+    setSavedEvaluations((prev) => {
+      const exists = prev.some((ev) => ev.id === evalId);
+      return exists
+        ? prev.map((ev) => (ev.id === evalId ? updatedEval : ev))
+        : [updatedEval, ...prev];
+    });
+    setMembers((prev) =>
+      prev.map((m) => (m.id === member.id ? updatedMember : m))
+    );
+
+    await Promise.all([
+      persistToFirestore('vocal_evaluations', evalId, updatedEval),
+      persistToFirestore('ministry_members', member.id, updatedMember),
+    ]);
+  };
+
+  const handleQuickUpdateInstrumentScore = async (
+    member: MinistryMember,
+    criterionId: number,
+    newScore: number
+  ) => {
+    if (!canEvaluateVocal || newScore < 1 || newScore > 5) return;
+    const nowIso = new Date().toISOString();
+    const existingEval = savedInstrumentEvaluations.find(
+      (ev) =>
+        ev.id === `instrument_${member.id}` ||
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    const embeddedEval = member.instrumentEvaluation;
+
+    const emptyScores: Record<number, number | null> = {};
+    const emptyNotes: Record<number, string> = {};
+    INSTRUMENT_CRITERIA.forEach((c) => {
+      emptyScores[c.id] = null;
+      emptyNotes[c.id] = '';
+    });
+
+    const nextScores: Record<number, number | null> = {
+      ...emptyScores,
+      ...(existingEval?.scores || {}),
+      ...(embeddedEval?.scores || {}),
+      [criterionId]: newScore,
+    };
+    const nextNotes: Record<number, string> = {
+      ...emptyNotes,
+      ...(existingEval?.notes || {}),
+      ...(embeddedEval?.notes || {}),
+    };
+    const validVals = Object.values(nextScores).filter(
+      (v): v is number => typeof v === 'number' && v >= 1 && v <= 5
+    );
+    const nextAvg =
+      validVals.length > 0
+        ? Number(
+            (
+              validVals.reduce((acc, n) => acc + n, 0) / validVals.length
+            ).toFixed(2)
+          )
+        : null;
+
+    const roleStruct = getMemberRoleStructure(member);
+    const inferredInstrument =
+      [...roleStruct.primaryRoles, ...roleStruct.complementaryRoles].find((r) =>
+        ['Violão', 'Guitarra', 'Baixo', 'Teclado'].includes(r)
+      ) || '';
+    const instrumentVal = (
+      embeddedEval?.instrument ||
+      existingEval?.instrument ||
+      inferredInstrument
+    )
+      .trim()
+      .slice(0, 80);
+
+    const evalId = existingEval?.id || `instrument_${member.id}`;
+
+    const updatedEval: InstrumentEvaluation = {
+      id: evalId,
+      memberId: member.id,
+      name: member.name.slice(0, 200),
+      ...(instrumentVal ? { instrument: instrumentVal } : {}),
+      scores: nextScores,
+      notes: nextNotes,
+      averageScore: nextAvg,
+      createdAt: existingEval?.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    const updatedMemberEval: MemberInstrumentEvaluationData = {
+      ...(instrumentVal ? { instrument: instrumentVal } : {}),
+      scores: nextScores,
+      notes: nextNotes,
+      averageScore: nextAvg,
+      evaluatedAt: nowIso,
+    };
+
+    const updatedMember: MinistryMember = {
+      ...member,
+      instrumentEvaluation: updatedMemberEval,
+      updatedAt: nowIso,
+    };
+
+    setSavedInstrumentEvaluations((prev) => {
+      const exists = prev.some((ev) => ev.id === evalId);
+      return exists
+        ? prev.map((ev) => (ev.id === evalId ? updatedEval : ev))
+        : [updatedEval, ...prev];
+    });
+    setMembers((prev) =>
+      prev.map((m) => (m.id === member.id ? updatedMember : m))
+    );
+
+    await Promise.all([
+      persistToFirestore('instrument_evaluations', evalId, updatedEval),
+      persistToFirestore('ministry_members', member.id, updatedMember),
+    ]);
+  };
+
+  const handleQuickUpdateDrumScore = async (
+    member: MinistryMember,
+    criterionId: number,
+    newScore: number
+  ) => {
+    if (!canEvaluateVocal || newScore < 1 || newScore > 5) return;
+    const nowIso = new Date().toISOString();
+    const existingEval = savedDrumEvaluations.find(
+      (ev) =>
+        ev.id === `drum_${member.id}` ||
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    const embeddedEval = member.drumEvaluation;
+
+    const emptyScores: Record<number, number | null> = {};
+    const emptyNotes: Record<number, string> = {};
+    DRUM_CRITERIA.forEach((c) => {
+      emptyScores[c.id] = null;
+      emptyNotes[c.id] = '';
+    });
+
+    const nextScores: Record<number, number | null> = {
+      ...emptyScores,
+      ...(existingEval?.scores || {}),
+      ...(embeddedEval?.scores || {}),
+      [criterionId]: newScore,
+    };
+    const nextNotes: Record<number, string> = {
+      ...emptyNotes,
+      ...(existingEval?.notes || {}),
+      ...(embeddedEval?.notes || {}),
+    };
+    const validVals = Object.values(nextScores).filter(
+      (v): v is number => typeof v === 'number' && v >= 1 && v <= 5
+    );
+    const nextAvg =
+      validVals.length > 0
+        ? Number(
+            (
+              validVals.reduce((acc, n) => acc + n, 0) / validVals.length
+            ).toFixed(2)
+          )
+        : null;
+
+    const evalId = existingEval?.id || `drum_${member.id}`;
+
+    const updatedEval: DrumEvaluation = {
+      id: evalId,
+      memberId: member.id,
+      name: member.name.slice(0, 200),
+      scores: nextScores,
+      notes: nextNotes,
+      averageScore: nextAvg,
+      createdAt: existingEval?.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    const updatedMemberEval: MemberDrumEvaluationData = {
+      scores: nextScores,
+      notes: nextNotes,
+      averageScore: nextAvg,
+      evaluatedAt: nowIso,
+    };
+
+    const updatedMember: MinistryMember = {
+      ...member,
+      drumEvaluation: updatedMemberEval,
+      updatedAt: nowIso,
+    };
+
+    setSavedDrumEvaluations((prev) => {
+      const exists = prev.some((ev) => ev.id === evalId);
+      return exists
+        ? prev.map((ev) => (ev.id === evalId ? updatedEval : ev))
+        : [updatedEval, ...prev];
+    });
+    setMembers((prev) =>
+      prev.map((m) => (m.id === member.id ? updatedMember : m))
+    );
+
+    await Promise.all([
+      persistToFirestore('drum_evaluations', evalId, updatedEval),
+      persistToFirestore('ministry_members', member.id, updatedMember),
+    ]);
+  };
+
   const handleOpenMemberInstrumentEvaluation = (member: MinistryMember) => {
     setInstrumentMemberToEvaluate(member);
     setMinistrySelectedEvaluationType('instrumentistas');
@@ -5162,6 +5437,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 onSelectMember={(member) =>
                   handleOpenMemberVocalEvaluation(member)
                 }
+                onUpdateScore={
+                  canEvaluateVocal ? handleQuickUpdateVocalScore : undefined
+                }
               />
             )}
 
@@ -5208,6 +5486,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   emptyMessage="Nenhum integrante com função de Baterista encontrado para o filtro selecionado."
                   onSelectMember={(member) =>
                     handleOpenMemberDrumEvaluation(member)
+                  }
+                  onUpdateScore={
+                    canEvaluateVocal ? handleQuickUpdateDrumScore : undefined
                   }
                 />
               )}
@@ -5261,6 +5542,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   emptyMessage="Nenhum integrante com função de Instrumentista encontrado para o filtro selecionado."
                   onSelectMember={(member) =>
                     handleOpenMemberInstrumentEvaluation(member)
+                  }
+                  onUpdateScore={
+                    canEvaluateVocal
+                      ? handleQuickUpdateInstrumentScore
+                      : undefined
                   }
                 />
               )}

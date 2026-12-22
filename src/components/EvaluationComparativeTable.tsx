@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MinistryMember } from '../types/index.ts';
 
 export interface ComparativeCriterion {
@@ -24,6 +24,11 @@ interface EvaluationComparativeTableProps {
   rows: ComparativeMemberRow[];
   emptyMessage: string;
   onSelectMember: (member: MinistryMember) => void;
+  onUpdateScore?: (
+    member: MinistryMember,
+    criterionId: number,
+    newScore: number
+  ) => void | Promise<void>;
 }
 
 const EVALUATION_SCALE = [
@@ -44,6 +49,7 @@ export const EvaluationComparativeTable: React.FC<
   rows,
   emptyMessage,
   onSelectMember,
+  onUpdateScore,
 }) => {
   const [statusFilter, setStatusFilter] = useState<
     'active' | 'history' | 'all'
@@ -53,6 +59,51 @@ export const EvaluationComparativeTable: React.FC<
     direction: 'asc' | 'desc';
   }>({ key: 'name', direction: 'asc' });
 
+  const [activeEditor, setActiveEditor] = useState<{
+    member: MinistryMember;
+    criterionId: number;
+    criterionLabel: string;
+    currentScore: number | null;
+    top: number;
+    left: number;
+    placeAbove: boolean;
+  } | null>(null);
+  const [hoveredScore, setHoveredScore] = useState<number | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!activeEditor) return;
+
+    const handleMouseDown = (event: MouseEvent) => {
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(event.target as Node)
+      ) {
+        setActiveEditor(null);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActiveEditor(null);
+      }
+    };
+
+    const handleScroll = () => {
+      setActiveEditor(null);
+    };
+
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleScroll, true);
+
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [activeEditor]);
+
   const handleToggleSort = (key: 'name' | 'average' | number) => {
     setSortState((prev) => {
       if (prev.key === key) {
@@ -60,6 +111,55 @@ export const EvaluationComparativeTable: React.FC<
       }
       return { key, direction: key === 'name' ? 'asc' : 'desc' };
     });
+  };
+
+  const handleOpenScorePicker = (
+    event: React.MouseEvent<HTMLButtonElement>,
+    row: ComparativeMemberRow,
+    criterion: ComparativeCriterion,
+    currentScore: number | null
+  ) => {
+    event.stopPropagation();
+    if (!onUpdateScore) return;
+
+    if (
+      activeEditor &&
+      activeEditor.member.id === row.member.id &&
+      activeEditor.criterionId === criterion.id
+    ) {
+      setActiveEditor(null);
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const popoverWidth = 236;
+    const rawLeft = rect.left + rect.width / 2 - popoverWidth / 2;
+    const clampedLeft = Math.max(
+      12,
+      Math.min(rawLeft, window.innerWidth - popoverWidth - 12)
+    );
+    const placeAbove = rect.bottom + 118 > window.innerHeight && rect.top > 130;
+    const top = placeAbove ? rect.top - 6 : rect.bottom + 6;
+
+    setHoveredScore(null);
+    setActiveEditor({
+      member: row.member,
+      criterionId: criterion.id,
+      criterionLabel: shortLabels[criterion.id] || criterion.title,
+      currentScore,
+      top,
+      left: clampedLeft,
+      placeAbove,
+    });
+  };
+
+  const handlePickScore = (newScore: number) => {
+    if (!activeEditor || !onUpdateScore) return;
+    const { member, criterionId, currentScore } = activeEditor;
+    setActiveEditor(null);
+    setHoveredScore(null);
+    if (currentScore === newScore) return;
+    void onUpdateScore(member, criterionId, newScore);
   };
 
   const filteredRows = useMemo(() => {
@@ -85,7 +185,6 @@ export const EvaluationComparativeTable: React.FC<
       }
 
       const getVal = (row: ComparativeMemberRow): number | null => {
-        if (!row.hasCompletedEval) return null;
         if (key === 'average') {
           return typeof row.averageScore === 'number' ? row.averageScore : null;
         }
@@ -116,7 +215,7 @@ export const EvaluationComparativeTable: React.FC<
     const evaluatedCount = evaluatedRows.length;
     const totalCount = filteredRows.length;
 
-    const validAverages = evaluatedRows
+    const validAverages = filteredRows
       .map((r) => r.averageScore)
       .filter((v): v is number => typeof v === 'number' && !isNaN(v));
 
@@ -131,7 +230,7 @@ export const EvaluationComparativeTable: React.FC<
         : null;
 
     const criteriaAverages = criteria.map((criterion) => {
-      const vals = evaluatedRows
+      const vals = filteredRows
         .map((r) => r.scores?.[criterion.id])
         .filter(
           (v): v is number => typeof v === 'number' && v >= 1 && v <= 5
@@ -148,13 +247,21 @@ export const EvaluationComparativeTable: React.FC<
       };
     });
 
+    const hasAnyScore = validAverages.length > 0;
+
     return {
       evaluatedCount,
       totalCount,
       overallAverage,
       criteriaAverages,
+      hasAnyScore,
     };
   }, [filteredRows, criteria]);
+
+  const activeScaleScore = hoveredScore ?? activeEditor?.currentScore ?? null;
+  const activeScaleLabel = activeScaleScore
+    ? EVALUATION_SCALE.find((s) => s.score === activeScaleScore)?.label || ''
+    : 'Selecione uma nota de 1 a 5';
 
   return (
     <div className="rounded-2xl bg-slate-900 border border-slate-800 shadow-lg overflow-hidden animate-in fade-in">
@@ -166,8 +273,9 @@ export const EvaluationComparativeTable: React.FC<
               {title}
             </h4>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Compare as notas de 1 a 5 de cada integrante item por item · clique
-              no cabeçalho para ordenar
+              {onUpdateScore
+                ? 'Clique na nota para alterar diretamente · clique no cabeçalho para ordenar · clique no nome para abrir a ficha'
+                : 'Compare as notas de 1 a 5 de cada integrante item por item · clique no cabeçalho para ordenar'}
             </p>
           </div>
         </div>
@@ -288,11 +396,14 @@ export const EvaluationComparativeTable: React.FC<
                 return (
                   <tr
                     key={row.member.id}
-                    onClick={() => onSelectMember(row.member)}
-                    className="hover:bg-slate-800/50 transition-colors cursor-pointer"
+                    className="hover:bg-slate-800/40 transition-colors"
                   >
-                    <td className="sticky left-0 z-10 bg-slate-900 py-2.5 px-4 border-r border-slate-800/80 whitespace-nowrap">
-                      <div className="font-bold text-white leading-tight">
+                    <td
+                      onClick={() => onSelectMember(row.member)}
+                      title={`Abrir ficha completa de ${row.member.name}`}
+                      className="sticky left-0 z-10 bg-slate-900 py-2.5 px-4 border-r border-slate-800/80 whitespace-nowrap cursor-pointer group"
+                    >
+                      <div className="font-bold text-white group-hover:text-cyan-300 transition-colors leading-tight">
                         {row.member.name}
                       </div>
                       {subItems.length > 0 && (
@@ -303,53 +414,68 @@ export const EvaluationComparativeTable: React.FC<
                     </td>
 
                     {criteria.map((criterion) => {
-                      const rawScore = row.hasCompletedEval
-                        ? row.scores?.[criterion.id]
-                        : null;
+                      const rawScore = row.scores?.[criterion.id];
                       const score =
                         typeof rawScore === 'number' &&
                         rawScore >= 1 &&
                         rawScore <= 5
                           ? rawScore
                           : null;
-                      const note = row.hasCompletedEval
-                        ? row.notes?.[criterion.id]?.trim()
-                        : '';
+                      const note = row.notes?.[criterion.id]?.trim() || '';
                       const scaleLabel = score
                         ? EVALUATION_SCALE.find((s) => s.score === score)?.label
                         : null;
                       const tooltip = score
-                        ? `${criterion.title}: Nota ${score}${scaleLabel ? ` (${scaleLabel})` : ''}${note ? ` — ${note}` : ''}`
-                        : `${criterion.title}: Avaliação pendente`;
+                        ? `${criterion.title}: Nota ${score}${scaleLabel ? ` (${scaleLabel})` : ''}${note ? ` — ${note}` : ''}${onUpdateScore ? ' · Clique para alterar' : ''}`
+                        : `${criterion.title}: Avaliação pendente${onUpdateScore ? ' · Clique para atribuir nota' : ''}`;
+                      const isEditingThisCell =
+                        activeEditor?.member.id === row.member.id &&
+                        activeEditor?.criterionId === criterion.id;
+
+                      const scoreColorClass =
+                        score !== null
+                          ? score >= 4
+                            ? 'text-emerald-400 font-extrabold'
+                            : score === 3
+                              ? 'text-amber-400 font-bold'
+                              : 'text-rose-400 font-bold'
+                          : 'text-slate-500';
 
                       return (
                         <td
                           key={criterion.id}
-                          title={tooltip}
-                          className="py-2.5 px-2.5 text-center tabular-nums whitespace-nowrap"
+                          className="py-1.5 px-1.5 text-center tabular-nums whitespace-nowrap"
                         >
-                          {score !== null ? (
-                            <span
-                              className={
-                                score >= 4
-                                  ? 'text-emerald-400 font-extrabold'
-                                  : score === 3
-                                    ? 'text-amber-400 font-bold'
-                                    : 'text-rose-400 font-bold'
+                          {onUpdateScore ? (
+                            <button
+                              type="button"
+                              onClick={(e) =>
+                                handleOpenScorePicker(e, row, criterion, score)
                               }
+                              title={tooltip}
+                              aria-label={`Alterar nota de ${row.member.name} em ${criterion.title}`}
+                              aria-expanded={isEditingThisCell}
+                              className={`w-8 h-7 rounded-lg inline-flex items-center justify-center transition-all cursor-pointer ${
+                                isEditingThisCell
+                                  ? 'bg-cyan-500/20 ring-1 ring-cyan-400 scale-105'
+                                  : 'hover:bg-slate-800 hover:ring-1 hover:ring-cyan-400/50'
+                              }`}
                             >
-                              {score}
-                            </span>
+                              <span className={scoreColorClass}>
+                                {score !== null ? score : '—'}
+                              </span>
+                            </button>
                           ) : (
-                            <span className="text-slate-500">—</span>
+                            <span title={tooltip} className={scoreColorClass}>
+                              {score !== null ? score : '—'}
+                            </span>
                           )}
                         </td>
                       );
                     })}
 
                     <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap border-l border-slate-800/80">
-                      {row.hasCompletedEval &&
-                      row.averageScore !== null &&
+                      {row.averageScore !== null &&
                       row.averageScore !== undefined ? (
                         <span className="font-extrabold text-amber-400">
                           {Number(row.averageScore).toFixed(1)}
@@ -363,7 +489,7 @@ export const EvaluationComparativeTable: React.FC<
               })}
             </tbody>
 
-            {stats.evaluatedCount > 0 && (
+            {stats.hasAnyScore && (
               <tfoot>
                 <tr className="border-t border-slate-700/80 bg-slate-950 font-bold">
                   <td className="sticky left-0 z-10 bg-slate-950 py-3 px-4 text-slate-300 whitespace-nowrap border-r border-slate-800/80">
@@ -386,6 +512,69 @@ export const EvaluationComparativeTable: React.FC<
               </tfoot>
             )}
           </table>
+        </div>
+      )}
+
+      {/* Seletor rápido flutuante de nota (1 a 5) */}
+      {activeEditor && (
+        <div
+          ref={popoverRef}
+          role="dialog"
+          aria-label={`Escolher nota para ${activeEditor.member.name}`}
+          style={{
+            top: `${activeEditor.top}px`,
+            left: `${activeEditor.left}px`,
+          }}
+          className={`fixed z-50 w-[236px] p-2.5 rounded-2xl bg-slate-950 border border-cyan-500/40 shadow-2xl shadow-black/60 backdrop-blur-xl animate-in fade-in ${
+            activeEditor.placeAbove ? '-translate-y-full' : ''
+          }`}
+        >
+          <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+            <span className="text-[11px] font-bold text-white truncate">
+              {activeEditor.member.name}
+            </span>
+            <span className="text-[10px] font-semibold text-cyan-300 whitespace-nowrap shrink-0">
+              {activeEditor.criterionLabel}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-5 gap-1.5">
+            {EVALUATION_SCALE.map((item) => {
+              const isCurrent = activeEditor.currentScore === item.score;
+              const scoreAccent =
+                item.score >= 4
+                  ? isCurrent
+                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300 ring-1 ring-emerald-400/60'
+                    : 'bg-slate-900 border-slate-700/80 text-emerald-400 hover:bg-emerald-500/15 hover:border-emerald-400/70'
+                  : item.score === 3
+                    ? isCurrent
+                      ? 'bg-amber-500/25 border-amber-400 text-amber-300 ring-1 ring-amber-400/60'
+                      : 'bg-slate-900 border-slate-700/80 text-amber-400 hover:bg-amber-500/15 hover:border-amber-400/70'
+                    : isCurrent
+                      ? 'bg-rose-500/25 border-rose-400 text-rose-300 ring-1 ring-rose-400/60'
+                      : 'bg-slate-900 border-slate-700/80 text-rose-400 hover:bg-rose-500/15 hover:border-rose-400/70';
+
+              return (
+                <button
+                  key={item.score}
+                  type="button"
+                  onClick={() => handlePickScore(item.score)}
+                  onMouseEnter={() => setHoveredScore(item.score)}
+                  onMouseLeave={() => setHoveredScore(null)}
+                  title={`${item.score} — ${item.label}`}
+                  className={`h-9 rounded-xl border text-sm font-extrabold tabular-nums transition-all cursor-pointer active:scale-95 ${scoreAccent}`}
+                >
+                  {item.score}
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="mt-2 px-0.5 text-[10px] text-slate-400 text-center truncate">
+            {activeScaleScore
+              ? `${activeScaleScore} — ${activeScaleLabel}`
+              : activeScaleLabel}
+          </p>
         </div>
       )}
     </div>
