@@ -9,6 +9,8 @@ import {
   MemberDrumEvaluationData,
   InstrumentEvaluation,
   MemberInstrumentEvaluationData,
+  MinisterEvaluation,
+  MemberMinisterEvaluationData,
   MinistryMember,
   MinistryMemberPeriod,
   MinistryAccessRole,
@@ -70,6 +72,10 @@ import {
   InstrumentEvaluationTab,
   INSTRUMENT_CRITERIA,
 } from './InstrumentEvaluationTab.tsx';
+import {
+  MinisterEvaluationTab,
+  MINISTER_CRITERIA,
+} from './MinisterEvaluationTab.tsx';
 import {
   EvaluationComparativeTable,
   ComparativeMemberRow,
@@ -226,6 +232,19 @@ const INSTRUMENT_CRITERIA_SHORT_LABELS: Record<number, string> = {
   8: '8. Preparo',
   9: '9. Postura',
   10: '10. Autonomia',
+};
+
+const MINISTER_CRITERIA_SHORT_LABELS: Record<number, string> = {
+  1: '1. Condução',
+  2: '2. Comunicação',
+  3: '3. Fluidez',
+  4: '4. Tempo',
+  5: '5. Repertório',
+  6: '6. Liderança',
+  7: '7. Domínio',
+  8: '8. Dinâmica',
+  9: '9. Postura',
+  10: '10. Alinhamento',
 };
 
 const buildEmptyScores = (): Record<number, number | null> => {
@@ -716,6 +735,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     setMinistryDrumEvaluationSubView,
     ministryInstrumentEvaluationSubView,
     setMinistryInstrumentEvaluationSubView,
+    ministryMinisterEvaluationSubView,
+    setMinistryMinisterEvaluationSubView,
     ministryReportStatusFilter: reportStatusFilter,
     setMinistryReportStatusFilter: setReportStatusFilter,
   } = useRealtime();
@@ -767,6 +788,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     | { type: 'drum_evaluation'; evaluationId: string; label: string }
     | { type: 'member_instrument_eval'; member: MinistryMember }
     | { type: 'instrument_evaluation'; evaluationId: string; label: string }
+    | { type: 'member_minister_eval'; member: MinistryMember }
+    | { type: 'minister_evaluation'; evaluationId: string; label: string }
     | null
   >(null);
   const [isDeletingPermanent, setIsDeletingPermanent] = useState(false);
@@ -807,6 +830,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     useState<MinistryMember | null>(null);
   const [deletedInstrumentEvalSignal, setDeletedInstrumentEvalSignal] =
     useState<string | null>(null);
+
+  // --- ABA AVALIAÇÃO MINISTROS STATE ---
+  const [savedMinisterEvaluations, setSavedMinisterEvaluations] = useState<
+    MinisterEvaluation[]
+  >([]);
+  const [ministerMemberToEvaluate, setMinisterMemberToEvaluate] =
+    useState<MinistryMember | null>(null);
+  const [deletedMinisterEvalSignal, setDeletedMinisterEvalSignal] = useState<
+    string | null
+  >(null);
 
   // --- ABA CONFIGURAÇÕES (PERFIS DE ACESSO, USUÁRIOS E SENHAS) STATE ---
   const [selectedConfigMemberId, setSelectedConfigMemberId] = useState<string>('');
@@ -875,6 +908,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       () => {}
     );
 
+    const unsubMinisterEvals = onSnapshot(
+      collection(db, 'minister_evaluations'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as MinisterEvaluation)
+          .sort((a, b) =>
+            (b.updatedAt || b.createdAt || '').localeCompare(
+              a.updatedAt || a.createdAt || ''
+            )
+          );
+        setSavedMinisterEvaluations(list);
+      },
+      () => {}
+    );
+
     const unsubMembers = onSnapshot(
       collection(db, 'ministry_members'),
       (snap) => {
@@ -894,6 +942,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       unsubEvals();
       unsubDrumEvals();
       unsubInstrumentEvals();
+      unsubMinisterEvals();
       unsubMembers();
     };
   }, []);
@@ -1464,6 +1513,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         await removeFromFirestore('instrument_evaluations', ev.id);
       }
 
+      const linkedMinisterEvals = savedMinisterEvaluations.filter(
+        (ev) =>
+          (ev.memberId && ev.memberId === member.id) ||
+          ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+      );
+      for (const ev of linkedMinisterEvals) {
+        await removeFromFirestore('minister_evaluations', ev.id);
+      }
+
       setMembers((prev) => prev.filter((item) => item.id !== member.id));
       if (linkedEvals.length > 0) {
         const linkedIds = new Set(linkedEvals.map((e) => e.id));
@@ -1481,6 +1539,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         );
         setSavedInstrumentEvaluations((prev) =>
           prev.filter((ev) => !linkedInstrumentIds.has(ev.id))
+        );
+      }
+      if (linkedMinisterEvals.length > 0) {
+        const linkedMinisterIds = new Set(
+          linkedMinisterEvals.map((e) => e.id)
+        );
+        setSavedMinisterEvaluations((prev) =>
+          prev.filter((ev) => !linkedMinisterIds.has(ev.id))
         );
       }
       handleResetMemberForm();
@@ -2191,6 +2257,58 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     return false;
   };
 
+  const getMemberMinisterEvaluation = (
+    member: MinistryMember
+  ): MemberMinisterEvaluationData | null => {
+    const matched = savedMinisterEvaluations.find(
+      (ev) =>
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    if (member.ministerEvaluation) {
+      return member.ministerEvaluation;
+    }
+    if (!matched) return null;
+    return {
+      scores: matched.scores || {},
+      notes: matched.notes || {},
+      averageScore: matched.averageScore,
+      evaluatedAt: matched.updatedAt || matched.createdAt,
+    };
+  };
+
+  const hasCompletedMinisterEvaluation = (
+    member: MinistryMember,
+    memberEval: MemberMinisterEvaluationData | null
+  ): boolean => {
+    const hasFilledCriteria = (
+      scoresMap?: Record<number, number | null>
+    ): boolean => {
+      if (!scoresMap) return false;
+      return MINISTER_CRITERIA.every((c) => {
+        const v = scoresMap[c.id];
+        return typeof v === 'number' && v >= 1 && v <= 5;
+      });
+    };
+
+    if (hasFilledCriteria(memberEval?.scores)) {
+      return true;
+    }
+
+    if (!member.ministerEvaluation) {
+      const matched = savedMinisterEvaluations.find(
+        (ev) =>
+          (ev.memberId && ev.memberId === member.id) ||
+          ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+      );
+      if (matched && hasFilledCriteria(matched.scores)) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
   const vocalComparativeRows = useMemo<ComparativeMemberRow[]>(() => {
     return members.reduce<ComparativeMemberRow[]>((acc, member) => {
       const roleStruct = getMemberRoleStructure(member);
@@ -2289,6 +2407,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       return acc;
     }, []);
   }, [members, savedDrumEvaluations]);
+
+  const ministerComparativeRows = useMemo<ComparativeMemberRow[]>(() => {
+    return members.reduce<ComparativeMemberRow[]>((acc, member) => {
+      const roleStruct = getMemberRoleStructure(member);
+      if (!roleStruct.isMinister) return acc;
+
+      const ministerEval = getMemberMinisterEvaluation(member);
+      const hasCompletedMinister = hasCompletedMinisterEvaluation(
+        member,
+        ministerEval
+      );
+
+      acc.push({
+        member,
+        subtitle: null,
+        isHistory: isMemberHistory(member),
+        hasCompletedEval: hasCompletedMinister,
+        scores: ministerEval?.scores,
+        notes: ministerEval?.notes,
+        averageScore:
+          typeof ministerEval?.averageScore === 'number'
+            ? ministerEval.averageScore
+            : null,
+      });
+      return acc;
+    }, []);
+  }, [members, savedMinisterEvaluations]);
 
   const handleQuickUpdateVocalScore = async (
     member: MinistryMember,
@@ -2565,6 +2710,93 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     ]);
   };
 
+  const handleQuickUpdateMinisterScore = async (
+    member: MinistryMember,
+    criterionId: number,
+    newScore: number
+  ) => {
+    if (!canEvaluateVocal || newScore < 1 || newScore > 5) return;
+    const nowIso = new Date().toISOString();
+    const existingEval = savedMinisterEvaluations.find(
+      (ev) =>
+        ev.id === `minister_${member.id}` ||
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    const embeddedEval = member.ministerEvaluation;
+
+    const emptyScores: Record<number, number | null> = {};
+    const emptyNotes: Record<number, string> = {};
+    MINISTER_CRITERIA.forEach((c) => {
+      emptyScores[c.id] = null;
+      emptyNotes[c.id] = '';
+    });
+
+    const nextScores: Record<number, number | null> = {
+      ...emptyScores,
+      ...(existingEval?.scores || {}),
+      ...(embeddedEval?.scores || {}),
+      [criterionId]: newScore,
+    };
+    const nextNotes: Record<number, string> = {
+      ...emptyNotes,
+      ...(existingEval?.notes || {}),
+      ...(embeddedEval?.notes || {}),
+    };
+    const validVals = Object.values(nextScores).filter(
+      (v): v is number => typeof v === 'number' && v >= 1 && v <= 5
+    );
+    const nextAvg =
+      validVals.length > 0
+        ? Number(
+            (
+              validVals.reduce((acc, n) => acc + n, 0) / validVals.length
+            ).toFixed(2)
+          )
+        : null;
+
+    const evalId = existingEval?.id || `minister_${member.id}`;
+
+    const updatedEval: MinisterEvaluation = {
+      id: evalId,
+      memberId: member.id,
+      name: member.name.slice(0, 200),
+      scores: nextScores,
+      notes: nextNotes,
+      averageScore: nextAvg,
+      createdAt: existingEval?.createdAt || nowIso,
+      updatedAt: nowIso,
+    };
+
+    const updatedMemberEval: MemberMinisterEvaluationData = {
+      scores: nextScores,
+      notes: nextNotes,
+      averageScore: nextAvg,
+      evaluatedAt: nowIso,
+    };
+
+    const updatedMember: MinistryMember = {
+      ...member,
+      ministerEvaluation: updatedMemberEval,
+      updatedAt: nowIso,
+    };
+
+    setSavedMinisterEvaluations((prev) => {
+      const exists = prev.some((ev) => ev.id === evalId);
+      return exists
+        ? prev.map((ev) => (ev.id === evalId ? updatedEval : ev))
+        : [updatedEval, ...prev];
+    });
+    setMembers((prev) =>
+      prev.map((m) => (m.id === member.id ? updatedMember : m))
+    );
+
+    await Promise.all([
+      persistToFirestore('minister_evaluations', evalId, updatedEval),
+      persistToFirestore('ministry_members', member.id, updatedMember),
+    ]);
+  };
+
   const handleOpenMemberInstrumentEvaluation = (member: MinistryMember) => {
     setInstrumentMemberToEvaluate(member);
     setMinistrySelectedEvaluationType('instrumentistas');
@@ -2650,6 +2882,91 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     }
   };
 
+  const handleOpenMemberMinisterEvaluation = (member: MinistryMember) => {
+    setMinisterMemberToEvaluate(member);
+    setMinistrySelectedEvaluationType('ministros');
+    setMinistryMinisterEvaluationSubView('form');
+    setActiveTab('avaliacao');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const executeDeleteMemberMinisterEvaluation = async (
+    member: MinistryMember
+  ) => {
+    if (!isMinistryAdmin) return;
+    const nowIso = new Date().toISOString();
+    const { ministerEvaluation: _removedMinEval, ...restMember } = member;
+    const updatedMember: MinistryMember = {
+      ...restMember,
+      updatedAt: nowIso,
+    };
+
+    await persistToFirestore('ministry_members', member.id, updatedMember);
+    setMembers((prev) =>
+      prev.map((m) => (m.id === member.id ? updatedMember : m))
+    );
+
+    const matchingEvals = savedMinisterEvaluations.filter(
+      (ev) =>
+        ev.id === `minister_${member.id}` ||
+        (ev.memberId && ev.memberId === member.id) ||
+        ev.name.trim().toLowerCase() === member.name.trim().toLowerCase()
+    );
+    for (const ev of matchingEvals) {
+      await removeFromFirestore('minister_evaluations', ev.id);
+    }
+    if (matchingEvals.length > 0) {
+      const removedIds = new Set(matchingEvals.map((e) => e.id));
+      setSavedMinisterEvaluations((prev) =>
+        prev.filter((item) => !removedIds.has(item.id))
+      );
+    }
+    setDeletedMinisterEvalSignal(`minister_${member.id}:${Date.now()}`);
+  };
+
+  const executeDeleteMinisterEvaluation = async (id: string) => {
+    if (!isMinistryAdmin) return;
+    const targetEval = savedMinisterEvaluations.find((ev) => ev.id === id);
+    await removeFromFirestore('minister_evaluations', id);
+    setSavedMinisterEvaluations((prev) =>
+      prev.filter((item) => item.id !== id)
+    );
+
+    const targetMember = members.find(
+      (m) =>
+        (targetEval?.memberId && m.id === targetEval.memberId) ||
+        `minister_${m.id}` === id ||
+        (targetEval?.name &&
+          m.name.trim().toLowerCase() === targetEval.name.trim().toLowerCase())
+    );
+    if (targetMember && targetMember.ministerEvaluation) {
+      const nowIso = new Date().toISOString();
+      const { ministerEvaluation: _removed, ...rest } = targetMember;
+      const updatedMember: MinistryMember = {
+        ...rest,
+        updatedAt: nowIso,
+      };
+      await persistToFirestore(
+        'ministry_members',
+        targetMember.id,
+        updatedMember
+      );
+      setMembers((prev) =>
+        prev.map((m) => (m.id === targetMember.id ? updatedMember : m))
+      );
+    }
+
+    setDeletedMinisterEvalSignal(id);
+    if (targetMember) {
+      setExpandedMemberIds({ [targetMember.id]: true });
+      setMemberCardActiveTab((prev) => ({
+        ...prev,
+        [targetMember.id]: 'avaliacoes',
+      }));
+      setActiveTab(isMemberHistory(targetMember) ? 'historico' : 'pessoas');
+    }
+  };
+
   const renderMemberSavedVocalEvaluation = (
     member: MinistryMember,
     showClassificationBar = true
@@ -2671,6 +2988,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     const showVocalEval = hasVocalRole || hasMinisterRole;
     const showInstrumentEval = hasInstrumentRole;
     const showDrumEval = hasDrumRole;
+    const showMinisterEval = hasMinisterRole;
 
     const memberEval = getMemberVocalEvaluation(member);
     const hasCompletedEval = hasCompletedVocalEvaluation(member, memberEval);
@@ -2685,6 +3003,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
 
     const drumEval = getMemberDrumEvaluation(member);
     const hasCompletedDrum = hasCompletedDrumEvaluation(member, drumEval);
+
+    const ministerEval = getMemberMinisterEvaluation(member);
+    const hasCompletedMinister = hasCompletedMinisterEvaluation(
+      member,
+      ministerEval
+    );
 
     const formatEvaluationDate = (isoDate?: string): string => {
       if (!isoDate) return '';
@@ -2892,6 +3216,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             ) : (
               <p className="text-[13px] sm:text-sm text-slate-500">
                 Nenhuma avaliação de baterista registrada
+              </p>
+            )}
+          </div>
+        ),
+      });
+    }
+
+    if (showMinisterEval) {
+      sections.push({
+        key: 'minister_eval',
+        content: (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
+                <Award className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>Avaliação Ministro</span>
+              </div>
+              {canEvaluateVocal && !hasCompletedMinister && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenMemberMinisterEvaluation(member)}
+                  title="Avaliar Ministro"
+                  aria-label="Avaliar Ministro"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
+                >
+                  <Award className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Avaliar</span>
+                </button>
+              )}
+            </div>
+
+            {hasCompletedMinister && ministerEval ? (
+              renderCompactEvaluationCard(
+                ministerEval.averageScore,
+                ministerEval.evaluatedAt,
+                'Ministro',
+                () => handleOpenMemberMinisterEvaluation(member)
+              )
+            ) : (
+              <p className="text-[13px] sm:text-sm text-slate-500">
+                Nenhuma avaliação de ministro registrada
               </p>
             )}
           </div>
@@ -3698,8 +4063,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2 items-start">
-              {filteredActiveMembers.map((member) => {
+              {(() => {
+                const hasExpandedMember = filteredActiveMembers.some((m) =>
+                  Boolean(expandedMemberIds[m.id])
+                );
+                return filteredActiveMembers.map((member) => {
                 const isExpanded = Boolean(expandedMemberIds[member.id]);
+                const isDimmed = hasExpandedMember && !isExpanded;
                 const roleStruct = getMemberRoleStructure(member);
                 const ministryTenure = formatMemberTotalTenure(member);
                 const memberReentries = getMemberValidReentries(member);
@@ -3707,12 +4077,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                 return (
                   <div
                     key={member.id}
-                    className="min-w-0 px-3.5 sm:px-5 pt-3 pb-3 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 shadow-lg transition-all flex flex-col gap-1"
+                    className={`group min-w-0 px-3.5 sm:px-5 pt-3 pb-3 rounded-2xl bg-slate-900 border shadow-lg transition-all duration-200 flex flex-col gap-1 ${
+                      isExpanded
+                        ? 'border-cyan-500/40 shadow-cyan-500/10'
+                        : isDimmed
+                          ? 'border-slate-800/60 hover:border-slate-700'
+                          : 'border-slate-800 hover:border-slate-700'
+                    }`}
                   >
                     {/* Linha do Nome (+ ícone Ministro e ícones das funções principais ao lado do nome) e edição/flechinha à direita */}
                     <div
                       onClick={() => toggleExpandMember(member.id)}
-                      className="flex items-center justify-between gap-2 cursor-pointer select-none min-w-0"
+                      className={`flex items-center justify-between gap-2 cursor-pointer select-none min-w-0 transition-all duration-200 ${
+                        isDimmed
+                          ? 'opacity-25 blur-[0.8px] grayscale-[50%] group-hover:opacity-75 group-hover:blur-0 group-hover:grayscale-0'
+                          : 'opacity-100'
+                      }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <h4 className="font-medium text-white text-[16px] sm:text-[18px] leading-tight truncate">
@@ -3988,7 +4368,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       })()}
                   </div>
                 );
-              })}
+              });
+              })()}
             </div>
           )}
         </div>
@@ -4055,8 +4436,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2 items-start">
-              {filteredHistoryMembers.map((member) => {
+              {(() => {
+                const hasExpandedHistoryMember = filteredHistoryMembers.some(
+                  (m) => Boolean(expandedMemberIds[m.id])
+                );
+                return filteredHistoryMembers.map((member) => {
                   const isExpanded = Boolean(expandedMemberIds[member.id]);
+                  const isDimmed = hasExpandedHistoryMember && !isExpanded;
                   const roleStruct = getMemberRoleStructure(member);
                   const ministryTenure = formatMemberTotalTenure(member);
                   const memberReentries = getMemberValidReentries(member);
@@ -4064,12 +4450,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   return (
                     <div
                       key={member.id}
-                      className="min-w-0 px-3.5 sm:px-5 pt-3 pb-3 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 shadow-lg transition-all flex flex-col gap-1"
+                      className={`group min-w-0 px-3.5 sm:px-5 pt-3 pb-3 rounded-2xl bg-slate-900 border shadow-lg transition-all duration-200 flex flex-col gap-1 ${
+                        isExpanded
+                          ? 'border-cyan-500/40 shadow-cyan-500/10'
+                          : isDimmed
+                            ? 'border-slate-800/60 hover:border-slate-700'
+                            : 'border-slate-800 hover:border-slate-700'
+                      }`}
                     >
                       {/* Linha do Nome (+ ícone Ministro e ícones das funções principais ao lado do nome) e edição/flechinha à direita */}
                       <div
                         onClick={() => toggleExpandMember(member.id)}
-                        className="flex items-center justify-between gap-2 cursor-pointer select-none min-w-0"
+                        className={`flex items-center justify-between gap-2 cursor-pointer select-none min-w-0 transition-all duration-200 ${
+                          isDimmed
+                            ? 'opacity-25 blur-[0.8px] grayscale-[50%] group-hover:opacity-75 group-hover:blur-0 group-hover:grayscale-0'
+                            : 'opacity-100'
+                        }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <h4 className="font-medium text-white text-[16px] sm:text-[18px] leading-tight truncate">
@@ -4354,7 +4750,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                         })()}
                     </div>
                   );
-                })}
+                });
+              })()}
             </div>
           )}
         </div>
@@ -4906,165 +5303,131 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           ========================================================================== */}
       {activeTab === 'avaliacao' && (
         <div className="space-y-6">
-          {/* Botões de seleção das avaliações (Vocal, Bateria e Instrumentistas) */}
-          <div className="flex flex-col gap-3">
-            {/* Avaliação Vocal */}
-            <div className="flex items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (ministrySelectedEvaluationType === 'vocal') {
-                    handleResetForm();
-                    setMinistryEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('none');
-                  } else {
-                    handleResetForm();
-                    setMinistryEvaluationSubView('none');
-                    setMinistryDrumEvaluationSubView('none');
-                    setMinistryInstrumentEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('vocal');
-                  }
-                }}
-                title="Avaliação Vocal"
-                aria-label="Avaliação Vocal considerando critérios técnicos e musicais"
-                aria-pressed={ministrySelectedEvaluationType === 'vocal'}
-                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
-                  ministrySelectedEvaluationType === 'vocal'
-                    ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
-                    : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 hover:border-cyan-400 text-cyan-400 shadow-sm'
-                }`}
-              >
-                <Mic2 className="w-6 h-6 sm:w-7 sm:h-7" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (ministrySelectedEvaluationType === 'vocal') {
-                    handleResetForm();
-                    setMinistryEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('none');
-                  } else {
-                    handleResetForm();
-                    setMinistryEvaluationSubView('none');
-                    setMinistryDrumEvaluationSubView('none');
-                    setMinistryInstrumentEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('vocal');
-                  }
-                }}
-                className={`text-left text-xs sm:text-sm transition-colors cursor-pointer ${
-                  ministrySelectedEvaluationType === 'vocal'
-                    ? 'text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Avaliação Vocal considerando critérios técnicos e musicais
-              </button>
-            </div>
+          {/* Botões de seleção das avaliações (Vocal, Bateria, Instrumentistas e Ministros) */}
+          {(() => {
+            const evaluationOptions: Array<{
+              id: 'vocal' | 'bateria' | 'instrumentistas' | 'ministros';
+              title: string;
+              description: string;
+              icon: React.ReactNode;
+            }> = [
+              {
+                id: 'vocal',
+                title: 'Avaliação Vocal',
+                description:
+                  'Avaliação Vocal considerando critérios técnicos e musicais',
+                icon: <Mic2 className="w-6 h-6 sm:w-7 sm:h-7" />,
+              },
+              {
+                id: 'bateria',
+                title: 'Avaliação Técnica de Bateristas',
+                description:
+                  'Avaliação Técnica de Bateristas considerando critérios técnicos e musicais',
+                icon: <Drum className="w-6 h-6 sm:w-7 sm:h-7" />,
+              },
+              {
+                id: 'instrumentistas',
+                title: 'Avaliação Técnica de Instrumentistas',
+                description:
+                  'Avaliação Técnica de Instrumentistas considerando critérios técnicos e musicais',
+                icon: <ViolaoIcon className="w-6 h-6 sm:w-7 sm:h-7" />,
+              },
+              {
+                id: 'ministros',
+                title: 'Avaliação de Ministros',
+                description:
+                  'Avaliação de Ministros considerando critérios espirituais, de liderança e musicais',
+                icon: <Award className="w-6 h-6 sm:w-7 sm:h-7" />,
+              },
+            ];
 
-            {/* Avaliação Técnica de Bateristas */}
-            <div className="flex items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (ministrySelectedEvaluationType === 'bateria') {
-                    setMinistryDrumEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('none');
-                  } else {
-                    handleResetForm();
-                    setMinistryEvaluationSubView('none');
-                    setMinistryDrumEvaluationSubView('none');
-                    setMinistryInstrumentEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('bateria');
-                  }
-                }}
-                title="Avaliação Técnica de Bateristas"
-                aria-label="Avaliação Técnica de Bateristas considerando critérios técnicos e musicais"
-                aria-pressed={ministrySelectedEvaluationType === 'bateria'}
-                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
-                  ministrySelectedEvaluationType === 'bateria'
-                    ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
-                    : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 hover:border-cyan-400 text-cyan-400 shadow-sm'
-                }`}
-              >
-                <Drum className="w-6 h-6 sm:w-7 sm:h-7" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (ministrySelectedEvaluationType === 'bateria') {
-                    setMinistryDrumEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('none');
-                  } else {
-                    handleResetForm();
-                    setMinistryEvaluationSubView('none');
-                    setMinistryDrumEvaluationSubView('none');
-                    setMinistryInstrumentEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('bateria');
-                  }
-                }}
-                className={`text-left text-xs sm:text-sm transition-colors cursor-pointer ${
-                  ministrySelectedEvaluationType === 'bateria'
-                    ? 'text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Avaliação Técnica de Bateristas considerando critérios técnicos e musicais
-              </button>
-            </div>
-
-            {/* Avaliação Técnica de Instrumentistas */}
-            <div className="flex items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (ministrySelectedEvaluationType === 'instrumentistas') {
-                    setMinistryInstrumentEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('none');
-                  } else {
-                    handleResetForm();
-                    setMinistryEvaluationSubView('none');
-                    setMinistryDrumEvaluationSubView('none');
-                    setMinistryInstrumentEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('instrumentistas');
-                  }
-                }}
-                title="Avaliação Técnica de Instrumentistas"
-                aria-label="Avaliação Técnica de Instrumentistas considerando critérios técnicos e musicais"
-                aria-pressed={
-                  ministrySelectedEvaluationType === 'instrumentistas'
+            const handleSelectEvaluationOption = (
+              optionId: 'vocal' | 'bateria' | 'instrumentistas' | 'ministros'
+            ) => {
+              if (ministrySelectedEvaluationType === optionId) {
+                if (optionId === 'vocal') {
+                  handleResetForm();
+                  setMinistryEvaluationSubView('none');
+                } else if (optionId === 'bateria') {
+                  setMinistryDrumEvaluationSubView('none');
+                } else if (optionId === 'instrumentistas') {
+                  setMinistryInstrumentEvaluationSubView('none');
+                } else {
+                  setMinistryMinisterEvaluationSubView('none');
                 }
-                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
-                  ministrySelectedEvaluationType === 'instrumentistas'
-                    ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
-                    : 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 hover:border-cyan-400 text-cyan-400 shadow-sm'
-                }`}
-              >
-                <ViolaoIcon className="w-6 h-6 sm:w-7 sm:h-7" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (ministrySelectedEvaluationType === 'instrumentistas') {
-                    setMinistryInstrumentEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('none');
-                  } else {
-                    handleResetForm();
-                    setMinistryEvaluationSubView('none');
-                    setMinistryDrumEvaluationSubView('none');
-                    setMinistryInstrumentEvaluationSubView('none');
-                    setMinistrySelectedEvaluationType('instrumentistas');
-                  }
-                }}
-                className={`text-left text-xs sm:text-sm transition-colors cursor-pointer ${
-                  ministrySelectedEvaluationType === 'instrumentistas'
-                    ? 'text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                Avaliação Técnica de Instrumentistas considerando critérios técnicos e musicais
-              </button>
-            </div>
-          </div>
+                setMinistrySelectedEvaluationType('none');
+              } else {
+                handleResetForm();
+                setMinistryEvaluationSubView('none');
+                setMinistryDrumEvaluationSubView('none');
+                setMinistryInstrumentEvaluationSubView('none');
+                setMinistryMinisterEvaluationSubView('none');
+                setMinistrySelectedEvaluationType(optionId);
+              }
+            };
+
+            const selectedOption = evaluationOptions.find(
+              (opt) => opt.id === ministrySelectedEvaluationType
+            );
+
+            if (selectedOption) {
+              return (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    {evaluationOptions.map((opt) => {
+                      const isActive = opt.id === ministrySelectedEvaluationType;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectEvaluationOption(opt.id)}
+                          title={opt.title}
+                          aria-label={opt.description}
+                          aria-pressed={isActive}
+                          className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
+                            isActive
+                              ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                              : 'bg-slate-900/90 hover:bg-cyan-500/15 border-slate-800 hover:border-cyan-500/40 text-slate-400 hover:text-cyan-300 shadow-sm'
+                          }`}
+                        >
+                          {opt.icon}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs sm:text-sm font-semibold text-white">
+                    {selectedOption.description}
+                  </p>
+                </div>
+              );
+            }
+
+            return (
+              <div className="flex flex-col gap-3">
+                {evaluationOptions.map((opt) => (
+                  <div key={opt.id} className="flex items-center gap-3.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectEvaluationOption(opt.id)}
+                      title={opt.title}
+                      aria-label={opt.description}
+                      aria-pressed={false}
+                      className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 hover:border-cyan-400 text-cyan-400 shadow-sm"
+                    >
+                      {opt.icon}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectEvaluationOption(opt.id)}
+                      className="text-left text-xs sm:text-sm text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                    >
+                      {opt.description}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
 
           {ministrySelectedEvaluationType === 'vocal' && isEvaluationFormOpen && (
           <form onSubmit={handleSaveEvaluation} className="space-y-6">
@@ -5546,6 +5909,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                   onUpdateScore={
                     canEvaluateVocal
                       ? handleQuickUpdateInstrumentScore
+                      : undefined
+                  }
+                />
+              )}
+            </>
+          )}
+
+          {/* Avaliação de Ministros (exibida ao selecionar Ministros na aba Avaliações) */}
+          {ministrySelectedEvaluationType === 'ministros' && (
+            <>
+              <MinisterEvaluationTab
+                hideHeader
+                members={members}
+                savedMinisterEvaluations={savedMinisterEvaluations}
+                setSavedMinisterEvaluations={setSavedMinisterEvaluations}
+                setMembers={setMembers}
+                isMinistryAdmin={isMinistryAdmin}
+                memberToEvaluate={ministerMemberToEvaluate}
+                onClearMemberToEvaluate={() =>
+                  setMinisterMemberToEvaluate(null)
+                }
+                onSavedForMember={(targetMember) => {
+                  setExpandedMemberIds({ [targetMember.id]: true });
+                  setMemberCardActiveTab((prev) => ({
+                    ...prev,
+                    [targetMember.id]: 'avaliacoes',
+                  }));
+                  setActiveTab(
+                    isMemberHistory(targetMember) ? 'historico' : 'pessoas'
+                  );
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onRequestDeleteEvaluation={(evaluationId, label) =>
+                  setPendingPermanentDelete({
+                    type: 'minister_evaluation',
+                    evaluationId,
+                    label,
+                  })
+                }
+                deletedEvaluationIdSignal={deletedMinisterEvalSignal}
+              />
+
+              {ministryMinisterEvaluationSubView === 'comparative' && (
+                <EvaluationComparativeTable
+                  title="Comparativo de Avaliação de Ministros por Critério"
+                  icon={<Award className="w-4 h-4 text-cyan-400 shrink-0" />}
+                  criteria={MINISTER_CRITERIA}
+                  shortLabels={MINISTER_CRITERIA_SHORT_LABELS}
+                  rows={ministerComparativeRows}
+                  emptyMessage="Nenhum integrante com função de Ministro encontrado para o filtro selecionado."
+                  onSelectMember={(member) =>
+                    handleOpenMemberMinisterEvaluation(member)
+                  }
+                  onUpdateScore={
+                    canEvaluateVocal
+                      ? handleQuickUpdateMinisterScore
                       : undefined
                   }
                 />
@@ -6389,7 +6808,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                             : pendingPermanentDelete.type ===
                                 'instrument_evaluation'
                               ? `A avaliação de instrumentista de "${pendingPermanentDelete.label}" será removida permanentemente.`
-                              : `A avaliação vocal de "${pendingPermanentDelete.label}" será removida permanentemente.`}
+                              : pendingPermanentDelete.type ===
+                                  'member_minister_eval'
+                                ? `A avaliação de ministro de "${pendingPermanentDelete.member.name}" será removida permanentemente.`
+                                : pendingPermanentDelete.type ===
+                                    'minister_evaluation'
+                                  ? `A avaliação de ministro de "${pendingPermanentDelete.label}" será removida permanentemente.`
+                                  : `A avaliação vocal de "${pendingPermanentDelete.label}" será removida permanentemente.`}
                 </p>
               </div>
             </div>
@@ -6440,6 +6865,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       pendingPermanentDelete.type === 'instrument_evaluation'
                     ) {
                       await executeDeleteInstrumentEvaluation(
+                        pendingPermanentDelete.evaluationId
+                      );
+                    } else if (
+                      pendingPermanentDelete.type === 'member_minister_eval'
+                    ) {
+                      await executeDeleteMemberMinisterEvaluation(
+                        pendingPermanentDelete.member
+                      );
+                    } else if (
+                      pendingPermanentDelete.type === 'minister_evaluation'
+                    ) {
+                      await executeDeleteMinisterEvaluation(
                         pendingPermanentDelete.evaluationId
                       );
                     } else {

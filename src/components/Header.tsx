@@ -58,6 +58,9 @@ export const Header: React.FC<HeaderProps> = () => {
     triggerNewMinistryInstrumentEvaluation,
     ministryInstrumentEvaluationSubView,
     setMinistryInstrumentEvaluationSubView,
+    triggerNewMinistryMinisterEvaluation,
+    ministryMinisterEvaluationSubView,
+    setMinistryMinisterEvaluationSubView,
     ministryReportStatusFilter,
     setMinistryReportStatusFilter,
     theme,
@@ -364,6 +367,7 @@ export const Header: React.FC<HeaderProps> = () => {
           setMinistryEvaluationSubView('none');
           setMinistryDrumEvaluationSubView('none');
           setMinistryInstrumentEvaluationSubView('none');
+          setMinistryMinisterEvaluationSubView('none');
           setMinistryActiveView('avaliacao');
           setIsMenuOpen(false);
         },
@@ -815,6 +819,68 @@ export const Header: React.FC<HeaderProps> = () => {
                     aria-label="Nova avaliação de instrumentistas"
                     className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
                       ministryInstrumentEvaluationSubView === 'form'
+                        ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                        : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  </button>
+                </div>
+              )}
+
+            {isAvaliacaoTab &&
+              ministrySelectedEvaluationType === 'ministros' && (
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  {/* Ícone de Comparativo de Avaliação de Ministros por Critério */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMinistryMinisterEvaluationSubView(
+                        ministryMinisterEvaluationSubView === 'comparative'
+                          ? 'none'
+                          : 'comparative'
+                      )
+                    }
+                    title="Comparativo de avaliação de ministros"
+                    aria-label="Comparativo de avaliação de ministros"
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                      ministryMinisterEvaluationSubView === 'comparative'
+                        ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                        : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  </button>
+
+                  {/* Ícone de Fichas de Avaliação de Ministros Salvas */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMinistryMinisterEvaluationSubView(
+                        ministryMinisterEvaluationSubView === 'list'
+                          ? 'none'
+                          : 'list'
+                      )
+                    }
+                    title="Fichas de avaliação de ministros"
+                    aria-label="Fichas de avaliação de ministros"
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                      ministryMinisterEvaluationSubView === 'list'
+                        ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                        : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  </button>
+
+                  {/* Ícone de Nova Avaliação de Ministros */}
+                  <button
+                    type="button"
+                    onClick={() => triggerNewMinistryMinisterEvaluation()}
+                    title="Nova avaliação de ministros"
+                    aria-label="Nova avaliação de ministros"
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                      ministryMinisterEvaluationSubView === 'form'
                         ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
                         : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
                     }`}

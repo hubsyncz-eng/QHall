@@ -280,6 +280,24 @@ export interface MemberInstrumentEvaluationData {
   evaluatedAt: string;
 }
 
+export interface MinisterEvaluation {
+  id: string;
+  memberId?: string;
+  name: string;
+  scores: Record<number, number | null>;
+  notes: Record<number, string>;
+  averageScore: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemberMinisterEvaluationData {
+  scores: Record<number, number | null>;
+  notes: Record<number, string>;
+  averageScore: number | null;
+  evaluatedAt: string;
+}
+
 export interface MinistryMemberPeriod {
   joinedAt: string; // YYYY-MM
   exitDate?: string; // YYYY-MM
@@ -303,6 +321,7 @@ export interface MinistryMember {
   vocalEvaluation?: MemberVocalEvaluationData;
   drumEvaluation?: MemberDrumEvaluationData;
   instrumentEvaluation?: MemberInstrumentEvaluationData;
+  ministerEvaluation?: MemberMinisterEvaluationData;
   createdAt: string;
   updatedAt: string;
 }

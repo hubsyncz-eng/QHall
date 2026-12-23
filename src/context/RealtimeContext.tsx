@@ -82,9 +82,9 @@ interface RealtimeContextValue {
   setMinistryEquipmentSearch: (query: string) => void;
   ministryNewEquipmentTrigger: number;
   triggerNewMinistryEquipment: () => void;
-  ministrySelectedEvaluationType: 'none' | 'vocal' | 'bateria' | 'instrumentistas';
+  ministrySelectedEvaluationType: 'none' | 'vocal' | 'bateria' | 'instrumentistas' | 'ministros';
   setMinistrySelectedEvaluationType: (
-    type: 'none' | 'vocal' | 'bateria' | 'instrumentistas'
+    type: 'none' | 'vocal' | 'bateria' | 'instrumentistas' | 'ministros'
   ) => void;
   ministryNewEvaluationTrigger: number;
   triggerNewMinistryEvaluation: () => void;
@@ -102,6 +102,12 @@ interface RealtimeContextValue {
   triggerNewMinistryInstrumentEvaluation: () => void;
   ministryInstrumentEvaluationSubView: 'none' | 'list' | 'form' | 'comparative';
   setMinistryInstrumentEvaluationSubView: (
+    view: 'none' | 'list' | 'form' | 'comparative'
+  ) => void;
+  ministryNewMinisterEvaluationTrigger: number;
+  triggerNewMinistryMinisterEvaluation: () => void;
+  ministryMinisterEvaluationSubView: 'none' | 'list' | 'form' | 'comparative';
+  setMinistryMinisterEvaluationSubView: (
     view: 'none' | 'list' | 'form' | 'comparative'
   ) => void;
   ministryReportStatusFilter: 'active' | 'history' | 'all';
@@ -476,7 +482,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const [ministrySelectedEvaluationType, setMinistrySelectedEvaluationType] =
-    useState<'none' | 'vocal' | 'bateria' | 'instrumentistas'>('none');
+    useState<'none' | 'vocal' | 'bateria' | 'instrumentistas' | 'ministros'>('none');
 
   const [ministryNewEvaluationTrigger, setMinistryNewEvaluationTrigger] = useState<number>(0);
   const [ministryEvaluationSubView, setMinistryEvaluationSubView] = useState<
@@ -515,6 +521,21 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setMinistrySelectedEvaluationType('instrumentistas');
     setMinistryNewInstrumentEvaluationTrigger((prev) => prev + 1);
     setMinistryInstrumentEvaluationSubView('form');
+  }, []);
+
+  const [
+    ministryNewMinisterEvaluationTrigger,
+    setMinistryNewMinisterEvaluationTrigger,
+  ] = useState<number>(0);
+  const [
+    ministryMinisterEvaluationSubView,
+    setMinistryMinisterEvaluationSubView,
+  ] = useState<'none' | 'list' | 'form' | 'comparative'>('none');
+
+  const triggerNewMinistryMinisterEvaluation = useCallback(() => {
+    setMinistrySelectedEvaluationType('ministros');
+    setMinistryNewMinisterEvaluationTrigger((prev) => prev + 1);
+    setMinistryMinisterEvaluationSubView('form');
   }, []);
 
   const [ministryReportStatusFilter, setMinistryReportStatusFilter] = useState<
@@ -2549,6 +2570,10 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         triggerNewMinistryInstrumentEvaluation,
         ministryInstrumentEvaluationSubView,
         setMinistryInstrumentEvaluationSubView,
+        ministryNewMinisterEvaluationTrigger,
+        triggerNewMinistryMinisterEvaluation,
+        ministryMinisterEvaluationSubView,
+        setMinistryMinisterEvaluationSubView,
         ministryReportStatusFilter,
         setMinistryReportStatusFilter,
         loginWithCredentials,

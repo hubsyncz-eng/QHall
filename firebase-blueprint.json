@@ -195,6 +195,22 @@
       },
       "required": ["id", "name", "createdAt"]
     },
+    "MinisterEvaluation": {
+      "title": "MinisterEvaluation",
+      "description": "Ficha de Avaliação de Ministros — Ministério de Louvor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "scores": { "type": "object" },
+        "notes": { "type": "object" },
+        "averageScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "createdAt"]
+    },
     "MinistryMember": {
       "title": "MinistryMember",
       "description": "Cadastro de pessoas do Ministério de Louvor",
@@ -220,6 +236,7 @@
         "vocalEvaluation": { "type": "object" },
         "drumEvaluation": { "type": "object" },
         "instrumentEvaluation": { "type": "object" },
+        "ministerEvaluation": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -288,6 +305,10 @@
     "/instrument_evaluations/{evalId}": {
       "schema": { "$ref": "#/entities/InstrumentEvaluation" },
       "description": "Fichas de avaliação técnica de instrumentistas do Ministério de Louvor"
+    },
+    "/minister_evaluations/{evalId}": {
+      "schema": { "$ref": "#/entities/MinisterEvaluation" },
+      "description": "Fichas de avaliação de ministros do Ministério de Louvor"
     },
     "/ministry_members/{memberId}": {
       "schema": { "$ref": "#/entities/MinistryMember" },
