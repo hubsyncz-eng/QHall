@@ -65,6 +65,8 @@ import {
   ViolaoIcon,
   GuitarraIcon,
   BaixoIcon,
+  SaxIcon,
+  TrompeteIcon,
 } from './MinistryRoleIcons.tsx';
 import { EquipmentTab } from './EquipmentTab.tsx';
 import { DrumEvaluationTab, DRUM_CRITERIA } from './DrumEvaluationTab.tsx';
@@ -115,6 +117,8 @@ const SUGGESTED_MINISTRY_ROLES = [
   'Baixo',
   'Teclado',
   'Bateria',
+  'Sax',
+  'Trompete',
 ];
 
 const MINISTRY_FUNCTION_ROLES = [
@@ -124,6 +128,8 @@ const MINISTRY_FUNCTION_ROLES = [
   'Baixo',
   'Teclado',
   'Bateria',
+  'Sax',
+  'Trompete',
 ];
 
 interface CriterionDefinition {
@@ -773,6 +779,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
   const [memberCardActiveTab, setMemberCardActiveTab] = useState<
     Record<string, 'dados' | 'avaliacoes'>
   >({});
+  const [openVocalClassificationMemberId, setOpenVocalClassificationMemberId] =
+    useState<string | null>(null);
+  const [
+    savingVocalClassificationMemberId,
+    setSavingVocalClassificationMemberId,
+  ] = useState<string | null>(null);
   const [memberFormReturnTab, setMemberFormReturnTab] = useState<
     'pessoas' | 'historico'
   >('pessoas');
@@ -978,6 +990,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     if (r.includes('bateria') || r.includes('percuss')) {
       return 'Bateria';
     }
+    if (r.includes('sax')) {
+      return 'Sax';
+    }
+    if (r.includes('tromp')) {
+      return 'Trompete';
+    }
     return trimmed;
   };
 
@@ -1017,6 +1035,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     if (r.includes('bateria') || r.includes('percuss')) {
       return 6;
     }
+    // 7: Sax
+    if (r.includes('sax')) {
+      return 7;
+    }
+    // 8: Trompete
+    if (r.includes('tromp')) {
+      return 8;
+    }
     return 99;
   };
 
@@ -1053,13 +1079,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         return a.localeCompare(b, 'pt-BR', { sensitivity: 'base' });
       });
   };
-
-  const isVocalRoleSelected = useMemo(() => {
-    return (
-      memberPrimaryRoles.includes('Vocal') ||
-      memberComplementaryRoles.includes('Vocal')
-    );
-  }, [memberPrimaryRoles, memberComplementaryRoles]);
 
   const combinedMemberRolesString = useMemo(() => {
     const all = [
@@ -1180,6 +1199,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       setMinistryEvaluationSubView('none');
       setMinistryDrumEvaluationSubView('none');
       setMinistryInstrumentEvaluationSubView('none');
+      setMinistryMinisterEvaluationSubView('none');
     }
   }, [
     activeTab,
@@ -1187,6 +1207,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     setMinistryEvaluationSubView,
     setMinistryDrumEvaluationSubView,
     setMinistryInstrumentEvaluationSubView,
+    setMinistryMinisterEvaluationSubView,
   ]);
 
   useEffect(() => {
@@ -1587,6 +1608,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     }
     if (r.includes('bateria') || r.includes('percuss')) {
       return <Drum className={className} />;
+    }
+    if (r.includes('sax')) {
+      return <SaxIcon className={className} />;
+    }
+    if (r.includes('tromp')) {
+      return <TrompeteIcon className={className} />;
     }
     return <Briefcase className={className} />;
   };
@@ -2352,7 +2379,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
         ...roleStruct.complementaryRoles,
       ];
       const instrumentRoles = selectedRoles.filter((role) =>
-        ['Violão', 'Guitarra', 'Baixo', 'Teclado'].includes(role)
+        ['Violão', 'Guitarra', 'Baixo', 'Teclado', 'Sax', 'Trompete'].includes(
+          role
+        )
       );
       if (instrumentRoles.length === 0) return acc;
 
@@ -2569,7 +2598,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     const roleStruct = getMemberRoleStructure(member);
     const inferredInstrument =
       [...roleStruct.primaryRoles, ...roleStruct.complementaryRoles].find((r) =>
-        ['Violão', 'Guitarra', 'Baixo', 'Teclado'].includes(r)
+        ['Violão', 'Guitarra', 'Baixo', 'Teclado', 'Sax', 'Trompete'].includes(
+          r
+        )
       ) || '';
     const instrumentVal = (
       embeddedEval?.instrument ||
@@ -2979,7 +3010,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     const hasVocalRole = selectedRoles.includes('Vocal');
     const hasMinisterRole = roleStruct.isMinister;
     const hasInstrumentRole = selectedRoles.some((role) =>
-      ['Violão', 'Guitarra', 'Baixo', 'Teclado'].includes(role)
+      ['Violão', 'Guitarra', 'Baixo', 'Teclado', 'Sax', 'Trompete'].includes(
+        role
+      )
     );
     const hasDrumRole = selectedRoles.includes('Bateria');
 
@@ -3021,80 +3054,221 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
       });
     };
 
-    const renderCompactEvaluationCard = (
+    const renderEvaluationRow = (
+      icon: React.ReactNode,
+      label: string,
+      hasCompleted: boolean,
       averageScore: number | null | undefined,
       evaluatedAt: string | undefined,
-      tagLabel: string,
       onOpen: () => void
     ) => {
       const dateStr = formatEvaluationDate(evaluatedAt);
+      const formattedScore =
+        averageScore !== null && averageScore !== undefined
+          ? Number(averageScore).toFixed(1)
+          : '—';
+
       return (
-        <button
-          type="button"
-          onClick={onOpen}
-          className="w-full text-left px-4 py-3 rounded-2xl bg-slate-950 border border-slate-800 hover:border-cyan-500/40 shadow-md transition-all cursor-pointer flex items-center justify-between gap-3 min-w-0"
-        >
-          <div className="min-w-0">
-            <h4 className="font-semibold text-white text-[15.5px] sm:text-[17px] leading-tight truncate">
-              {member.name}
-            </h4>
-            <div className="flex items-center gap-2 text-[13px] sm:text-sm text-slate-400 leading-tight mt-0.5">
-              <span>
-                Nota:{' '}
-                <strong className="text-cyan-400 font-semibold tabular-nums">
-                  {averageScore !== null && averageScore !== undefined
-                    ? Number(averageScore).toFixed(1)
-                    : '—'}
-                </strong>
-              </span>
-              {dateStr && (
-                <>
-                  <span className="text-slate-600">•</span>
-                  <span className="tabular-nums">{dateStr}</span>
-                </>
-              )}
-            </div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400 min-w-0">
+            {icon}
+            <span className="truncate">{label}</span>
           </div>
 
-          <span className="px-2.5 py-1 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0">
-            {tagLabel}
-          </span>
-        </button>
+          {hasCompleted ? (
+            <button
+              type="button"
+              onClick={onOpen}
+              title={
+                dateStr
+                  ? `Abrir ${label} (${dateStr})`
+                  : `Abrir ${label}`
+              }
+              aria-label={`Abrir ${label} - Nota ${formattedScore}`}
+              className="min-w-[46px] text-center px-2.5 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold tabular-nums whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+            >
+              {formattedScore}
+            </button>
+          ) : canEvaluateVocal ? (
+            <button
+              type="button"
+              onClick={onOpen}
+              title={`Avaliar (${label})`}
+              aria-label={`Avaliar (${label})`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span>Avaliar</span>
+            </button>
+          ) : (
+            <span className="px-2.5 py-1 rounded-md border bg-slate-800/50 border-slate-700/70 text-slate-400 text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0">
+              —
+            </span>
+          )}
+        </div>
       );
     };
 
     const sections: Array<{ key: string; content: React.ReactNode }> = [];
 
+    const handleQuickUpdateVocalClassification = async (
+      targetMember: MinistryMember,
+      nextClassification: VocalClassification
+    ) => {
+      if (!canEvaluateVocal || savingVocalClassificationMemberId) return;
+      setSavingVocalClassificationMemberId(targetMember.id);
+      try {
+        const nowIso = new Date().toISOString();
+        const currentVocalEval = getMemberVocalEvaluation(targetMember);
+        const updatedVocalEvaluation: MemberVocalEvaluationData =
+          currentVocalEval
+            ? {
+                ...currentVocalEval,
+                classification: nextClassification,
+                evaluatedAt: currentVocalEval.evaluatedAt || nowIso,
+              }
+            : {
+                classification: nextClassification,
+                scores: buildEmptyScores(),
+                notes: buildEmptyNotes(),
+                averageScore: null,
+                evaluatedAt: nowIso,
+              };
+
+        const updatedMember: MinistryMember = {
+          ...targetMember,
+          vocalEvaluation: updatedVocalEvaluation,
+          updatedAt: nowIso,
+        };
+
+        await persistToFirestore(
+          'ministry_members',
+          targetMember.id,
+          updatedMember
+        );
+        setMembers((prev) =>
+          prev.map((m) => (m.id === targetMember.id ? updatedMember : m))
+        );
+
+        const linkedEval = savedEvaluations.find(
+          (ev) =>
+            (ev.memberId && ev.memberId === targetMember.id) ||
+            ev.name.trim().toLowerCase() ===
+              targetMember.name.trim().toLowerCase()
+        );
+        if (linkedEval && linkedEval.classification !== nextClassification) {
+          const updatedLinkedEval: VocalEvaluation = {
+            ...linkedEval,
+            memberId: targetMember.id,
+            name: targetMember.name,
+            classification: nextClassification,
+            updatedAt: nowIso,
+          };
+          await persistToFirestore(
+            'vocal_evaluations',
+            linkedEval.id,
+            updatedLinkedEval
+          );
+          setSavedEvaluations((prev) =>
+            prev.map((ev) =>
+              ev.id === linkedEval.id ? updatedLinkedEval : ev
+            )
+          );
+        }
+
+        setOpenVocalClassificationMemberId(null);
+      } catch (err) {
+        console.error('Erro ao atualizar classificação vocal:', err);
+      } finally {
+        setSavingVocalClassificationMemberId(null);
+      }
+    };
+
     if (showVocalClassification) {
+      const isClassificationPickerOpen =
+        canEvaluateVocal && openVocalClassificationMemberId === member.id;
+      const isSavingClassification =
+        savingVocalClassificationMemberId === member.id;
+
       sections.push({
         key: 'vocal_classification',
         content: (
           <div className="space-y-2.5">
-            <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
-              <UserCheck className="w-4 h-4 text-cyan-400 shrink-0" />
-              <span>Classificação Vocal</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400 min-w-0">
+                <UserCheck className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span className="truncate">Classificação Vocal</span>
+              </div>
+              {canEvaluateVocal ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenVocalClassificationMemberId((prev) =>
+                      prev === member.id ? null : member.id
+                    )
+                  }
+                  aria-expanded={isClassificationPickerOpen}
+                  title="Clique para definir ou alterar a classificação vocal"
+                  className={`px-2.5 py-1 rounded-md border text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    vocalClassification
+                      ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/30 text-cyan-300'
+                      : 'bg-slate-800/50 hover:bg-slate-800 border-slate-700/70 hover:border-cyan-500/40 text-slate-400 hover:text-cyan-300'
+                  } ${
+                    isClassificationPickerOpen
+                      ? 'ring-1 ring-orange-400/70'
+                      : ''
+                  }`}
+                >
+                  {vocalClassification || 'Não definida'}
+                </button>
+              ) : (
+                <span
+                  className={`px-2.5 py-1 rounded-md border text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 ${
+                    vocalClassification
+                      ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
+                      : 'bg-slate-800/50 border-slate-700/70 text-slate-400'
+                  }`}
+                >
+                  {vocalClassification || 'Não definida'}
+                </span>
+              )}
             </div>
-            <div className="min-w-0 w-full flex flex-nowrap items-center gap-1 sm:gap-1.5">
-              {VOCAL_CLASSIFICATIONS.map((item) => {
-                const isEnabled =
-                  Boolean(vocalClassification) &&
-                  (vocalClassification as string).toLowerCase() ===
-                    item.toLowerCase();
-                return (
-                  <span
-                    key={item}
-                    title={isEnabled ? `${item} (selecionada)` : item}
-                    className={`flex-auto min-w-0 inline-flex items-center justify-center h-[24px] sm:h-[26px] px-1 sm:px-2 rounded-md border text-[9.5px] sm:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap transition-colors ${
-                      isEnabled
-                        ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
-                        : 'bg-slate-800/40 border-slate-800 text-slate-400 opacity-45'
-                    }`}
-                  >
-                    <span className="truncate">{item}</span>
-                  </span>
-                );
-              })}
-            </div>
+
+            {isClassificationPickerOpen && (
+              <div className="min-w-0 w-full grid grid-cols-3 sm:grid-cols-6 gap-1.5 pt-0.5 animate-in fade-in">
+                {VOCAL_CLASSIFICATIONS.map((item) => {
+                  const isSelected =
+                    Boolean(vocalClassification) &&
+                    (vocalClassification as string).toLowerCase() ===
+                      item.toLowerCase();
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      disabled={isSavingClassification}
+                      onClick={() =>
+                        handleQuickUpdateVocalClassification(
+                          member,
+                          isSelected ? 'Não definida' : item
+                        )
+                      }
+                      aria-pressed={isSelected}
+                      title={
+                        isSelected
+                          ? `${item} (selecionada — clique para limpar)`
+                          : `Selecionar ${item}`
+                      }
+                      className={`w-full min-w-0 inline-flex items-center justify-center h-[30px] px-1.5 rounded-md border text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap transition-all cursor-pointer select-none disabled:opacity-50 ${
+                        isSelected
+                          ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200'
+                          : 'bg-slate-800/40 border-slate-800 text-slate-400 hover:border-cyan-500/40 hover:text-slate-200'
+                      }`}
+                    >
+                      <span className="truncate">{item}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         ),
       });
@@ -3103,40 +3277,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     if (showVocalEval) {
       sections.push({
         key: 'vocal_eval',
-        content: (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
-                <Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>Avaliação Vocal</span>
-              </div>
-              {canEvaluateVocal && !hasCompletedEval && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenMemberVocalEvaluation(member)}
-                  title="Avaliar Vocal"
-                  aria-label="Avaliar Vocal"
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
-                >
-                  <Mic2 className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Avaliar</span>
-                </button>
-              )}
-            </div>
-
-            {hasCompletedEval && memberEval ? (
-              renderCompactEvaluationCard(
-                memberEval.averageScore,
-                memberEval.evaluatedAt,
-                memberEval.classification || 'Não definida',
-                () => handleOpenMemberVocalEvaluation(member)
-              )
-            ) : (
-              <p className="text-[13px] sm:text-sm text-slate-500">
-                Nenhuma avaliação vocal registrada
-              </p>
-            )}
-          </div>
+        content: renderEvaluationRow(
+          <Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />,
+          'Avaliação Vocal',
+          Boolean(hasCompletedEval && memberEval),
+          memberEval?.averageScore,
+          memberEval?.evaluatedAt,
+          () => handleOpenMemberVocalEvaluation(member)
         ),
       });
     }
@@ -3144,40 +3291,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     if (showInstrumentEval) {
       sections.push({
         key: 'instrument_eval',
-        content: (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
-                <ViolaoIcon className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>Avaliação Instrumentista</span>
-              </div>
-              {canEvaluateVocal && !hasCompletedInst && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenMemberInstrumentEvaluation(member)}
-                  title="Avaliar Instrumentista"
-                  aria-label="Avaliar Instrumentista"
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
-                >
-                  <ViolaoIcon className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Avaliar</span>
-                </button>
-              )}
-            </div>
-
-            {hasCompletedInst && instEval ? (
-              renderCompactEvaluationCard(
-                instEval.averageScore,
-                instEval.evaluatedAt,
-                instEval.instrument?.trim() || 'Instrumentista',
-                () => handleOpenMemberInstrumentEvaluation(member)
-              )
-            ) : (
-              <p className="text-[13px] sm:text-sm text-slate-500">
-                Nenhuma avaliação de instrumentista registrada
-              </p>
-            )}
-          </div>
+        content: renderEvaluationRow(
+          <ViolaoIcon className="w-4 h-4 text-cyan-400 shrink-0" />,
+          'Avaliação Instrumentista',
+          Boolean(hasCompletedInst && instEval),
+          instEval?.averageScore,
+          instEval?.evaluatedAt,
+          () => handleOpenMemberInstrumentEvaluation(member)
         ),
       });
     }
@@ -3185,40 +3305,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     if (showDrumEval) {
       sections.push({
         key: 'drum_eval',
-        content: (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
-                <Drum className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>Avaliação Baterista</span>
-              </div>
-              {canEvaluateVocal && !hasCompletedDrum && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenMemberDrumEvaluation(member)}
-                  title="Avaliar Baterista"
-                  aria-label="Avaliar Baterista"
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
-                >
-                  <Drum className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Avaliar</span>
-                </button>
-              )}
-            </div>
-
-            {hasCompletedDrum && drumEval ? (
-              renderCompactEvaluationCard(
-                drumEval.averageScore,
-                drumEval.evaluatedAt,
-                'Bateria',
-                () => handleOpenMemberDrumEvaluation(member)
-              )
-            ) : (
-              <p className="text-[13px] sm:text-sm text-slate-500">
-                Nenhuma avaliação de baterista registrada
-              </p>
-            )}
-          </div>
+        content: renderEvaluationRow(
+          <Drum className="w-4 h-4 text-cyan-400 shrink-0" />,
+          'Avaliação Baterista',
+          Boolean(hasCompletedDrum && drumEval),
+          drumEval?.averageScore,
+          drumEval?.evaluatedAt,
+          () => handleOpenMemberDrumEvaluation(member)
         ),
       });
     }
@@ -3226,40 +3319,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     if (showMinisterEval) {
       sections.push({
         key: 'minister_eval',
-        content: (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[13.5px] sm:text-sm font-semibold text-slate-400">
-                <Award className="w-4 h-4 text-cyan-400 shrink-0" />
-                <span>Avaliação Ministro</span>
-              </div>
-              {canEvaluateVocal && !hasCompletedMinister && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenMemberMinisterEvaluation(member)}
-                  title="Avaliar Ministro"
-                  aria-label="Avaliar Ministro"
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
-                >
-                  <Award className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Avaliar</span>
-                </button>
-              )}
-            </div>
-
-            {hasCompletedMinister && ministerEval ? (
-              renderCompactEvaluationCard(
-                ministerEval.averageScore,
-                ministerEval.evaluatedAt,
-                'Ministro',
-                () => handleOpenMemberMinisterEvaluation(member)
-              )
-            ) : (
-              <p className="text-[13px] sm:text-sm text-slate-500">
-                Nenhuma avaliação de ministro registrada
-              </p>
-            )}
-          </div>
+        content: renderEvaluationRow(
+          <Award className="w-4 h-4 text-cyan-400 shrink-0" />,
+          'Avaliação Ministro',
+          Boolean(hasCompletedMinister && ministerEval),
+          ministerEval?.averageScore,
+          ministerEval?.evaluatedAt,
+          () => handleOpenMemberMinisterEvaluation(member)
         ),
       });
     }
@@ -3273,7 +3339,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
     }
 
     return (
-      <div className="space-y-4 pt-1">
+      <div className="space-y-3 pt-1">
         {sections.map((section, idx) => (
           <div
             key={section.key}
@@ -3904,9 +3970,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             {/* Card 4: Avaliação vocal feita */}
             <button
               type="button"
-              onClick={() =>
-                setActiveTab(canEvaluateVocal ? 'avaliacao' : 'pessoas')
-              }
+              onClick={() => {
+                if (canEvaluateVocal) {
+                  setMinistrySelectedEvaluationType('vocal');
+                  setMinistryEvaluationSubView('comparative');
+                  setMinistryDrumEvaluationSubView('none');
+                  setMinistryInstrumentEvaluationSubView('none');
+                  setMinistryMinisterEvaluationSubView('none');
+                  setActiveTab('avaliacao');
+                } else {
+                  setActiveTab('pessoas');
+                }
+              }}
               className="qhall-kpi-card group relative overflow-hidden text-left rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70"
             >
               <div
@@ -4098,31 +4173,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                         <h4 className="font-medium text-white text-[16px] sm:text-[18px] leading-tight truncate">
                           {member.name}
                         </h4>
-                        {roleStruct.isMinister && (
-                          <span
-                            title="Ministro"
-                            aria-label="Ministro"
-                            className="inline-flex items-center justify-center text-amber-400 shrink-0"
-                          >
-                            {renderRoleIcon(
-                              'Ministro',
-                              'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
-                            )}
-                          </span>
-                        )}
-                        {roleStruct.primaryRoles.map((role) => (
-                          <span
-                            key={role}
-                            title={`Função principal: ${role}`}
-                            aria-label={`Função principal: ${role}`}
-                            className="inline-flex items-center justify-center text-cyan-400 shrink-0"
-                          >
-                            {renderRoleIcon(
-                              role,
-                              'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
-                            )}
-                          </span>
-                        ))}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {roleStruct.isMinister && (
+                            <span
+                              title="Ministro"
+                              aria-label="Ministro"
+                              className="inline-flex items-center justify-center text-amber-400 shrink-0"
+                            >
+                              {renderRoleIcon(
+                                'Ministro',
+                                'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
+                              )}
+                            </span>
+                          )}
+                          {roleStruct.primaryRoles.map((role) => (
+                            <span
+                              key={`primary-${role}`}
+                              title={`Função principal: ${role}`}
+                              aria-label={`Função principal: ${role}`}
+                              className="inline-flex items-center justify-center text-orange-400 shrink-0"
+                            >
+                              {renderRoleIcon(
+                                role,
+                                'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
+                              )}
+                            </span>
+                          ))}
+                          {roleStruct.complementaryRoles.map((role) => (
+                            <span
+                              key={`comp-${role}`}
+                              title={`Função complementar: ${role}`}
+                              aria-label={`Função complementar: ${role}`}
+                              className="inline-flex items-center justify-center text-white shrink-0"
+                            >
+                              {renderRoleIcon(
+                                role,
+                                'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
+                              )}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {isExpanded && isMinistryAdmin && (
@@ -4283,78 +4373,77 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                     <Briefcase className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                     <span>Funções que desempenha:</span>
                                   </div>
-                                  <div className="space-y-1.5">
-                                    {/* Linha 1: Ministro */}
-                                    <div className="flex items-center">
-                                      <span
-                                        title={
-                                          roleStruct.isMinister
-                                            ? 'Ministro (habilitada)'
-                                            : 'Ministro (não habilitada)'
-                                        }
-                                        className={`inline-flex items-center justify-center gap-1.5 h-[24px] sm:h-[26px] px-2.5 sm:px-3 rounded-md border text-[10px] sm:text-[11px] tracking-tight leading-none whitespace-nowrap transition-colors ${
-                                          roleStruct.isMinister
-                                            ? 'bg-amber-500/20 border-amber-400/60 text-amber-300 font-bold'
-                                            : 'bg-slate-800/40 border-slate-800 text-slate-400 font-semibold opacity-45'
-                                        }`}
-                                      >
-                                        {renderRoleIcon(
-                                          'Ministro',
-                                          `w-3 h-3 shrink-0 ${
-                                            roleStruct.isMinister
-                                              ? 'text-amber-400'
-                                              : 'text-slate-400'
-                                          }`
-                                        )}
-                                        <span>Ministro</span>
-                                      </span>
-                                    </div>
-
-                                    {/* Linha 2: Demais funções (principais mais intensas, complementares suaves) */}
-                                    <div className="min-w-0 w-full flex flex-nowrap items-center gap-1 sm:gap-1.5">
-                                      {MINISTRY_FUNCTION_ROLES.map((role) => {
-                                        const isPrimary =
-                                          roleStruct.primaryRoles.includes(role);
-                                        const isComplementary =
+                                  {(() => {
+                                    const selectedFunctionRoles =
+                                      MINISTRY_FUNCTION_ROLES.filter(
+                                        (role) =>
+                                          roleStruct.primaryRoles.includes(
+                                            role
+                                          ) ||
                                           roleStruct.complementaryRoles.includes(
                                             role
-                                          );
-                                        return (
+                                          )
+                                      );
+
+                                    if (
+                                      !roleStruct.isMinister &&
+                                      selectedFunctionRoles.length === 0
+                                    ) {
+                                      return (
+                                        <p className="text-[13px] sm:text-sm text-slate-500">
+                                          Nenhuma função selecionada
+                                        </p>
+                                      );
+                                    }
+
+                                    return (
+                                      <div className="min-w-0 w-full flex flex-wrap items-center gap-1.5">
+                                        {roleStruct.isMinister && (
                                           <span
-                                            key={role}
-                                            title={
-                                              isPrimary
-                                                ? `${role} (Função principal)`
-                                                : isComplementary
-                                                  ? `${role} (Função complementar)`
-                                                  : `${role} (não habilitada)`
-                                            }
-                                            className={`flex-auto min-w-0 inline-flex items-center justify-center gap-[3px] h-[24px] sm:h-[26px] px-1 sm:px-2 rounded-md border text-[9.5px] sm:text-[11px] tracking-tight leading-none whitespace-nowrap transition-colors ${
-                                              isPrimary
-                                                ? 'bg-cyan-600 border-orange-400 text-white font-bold shadow-sm'
-                                                : isComplementary
-                                                  ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 font-semibold'
-                                                  : 'bg-slate-800/40 border-slate-800 text-slate-400 font-semibold opacity-45'
-                                            }`}
+                                            title="Ministro (habilitada)"
+                                            className="inline-flex items-center justify-center gap-1.5 h-[26px] sm:h-[28px] px-2.5 sm:px-3 rounded-md border text-[11px] sm:text-xs tracking-tight leading-none whitespace-nowrap bg-amber-500/20 border-amber-400/60 text-amber-300 font-bold"
                                           >
                                             {renderRoleIcon(
-                                              role,
-                                              `w-[10px] h-[10px] sm:w-3 sm:h-3 shrink-0 ${
-                                                isPrimary
-                                                  ? 'text-white'
-                                                  : isComplementary
-                                                    ? 'text-cyan-400'
-                                                    : 'text-slate-400'
-                                              }`
+                                              'Ministro',
+                                              'w-3.5 h-3.5 shrink-0 text-amber-400'
                                             )}
-                                            <span className="truncate">
-                                              {role}
-                                            </span>
+                                            <span>Ministro</span>
                                           </span>
-                                        );
-                                      })}
-                                    </div>
-                                  </div>
+                                        )}
+                                        {selectedFunctionRoles.map((role) => {
+                                          const isPrimary =
+                                            roleStruct.primaryRoles.includes(
+                                              role
+                                            );
+                                          return (
+                                            <span
+                                              key={role}
+                                              title={
+                                                isPrimary
+                                                  ? `${role} (Função principal)`
+                                                  : `${role} (Função complementar)`
+                                              }
+                                              className={`inline-flex items-center justify-center gap-1.5 h-[26px] sm:h-[28px] px-2.5 sm:px-3 rounded-md border text-[11px] sm:text-xs tracking-tight leading-none whitespace-nowrap transition-colors ${
+                                                isPrimary
+                                                  ? 'bg-cyan-600 border-orange-400 text-white font-bold shadow-sm'
+                                                  : 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 font-semibold'
+                                              }`}
+                                            >
+                                              {renderRoleIcon(
+                                                role,
+                                                `w-3.5 h-3.5 shrink-0 ${
+                                                  isPrimary
+                                                    ? 'text-white'
+                                                    : 'text-cyan-400'
+                                                }`
+                                              )}
+                                              <span>{role}</span>
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                               </div>
                             ) : (
@@ -4471,31 +4560,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                           <h4 className="font-medium text-white text-[16px] sm:text-[18px] leading-tight truncate">
                             {member.name}
                           </h4>
-                          {roleStruct.isMinister && (
-                            <span
-                              title="Ministro"
-                              aria-label="Ministro"
-                              className="inline-flex items-center justify-center text-amber-400 shrink-0"
-                            >
-                              {renderRoleIcon(
-                                'Ministro',
-                                'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
-                              )}
-                            </span>
-                          )}
-                          {roleStruct.primaryRoles.map((role) => (
-                            <span
-                              key={role}
-                              title={`Função principal: ${role}`}
-                              aria-label={`Função principal: ${role}`}
-                              className="inline-flex items-center justify-center text-cyan-400 shrink-0"
-                            >
-                              {renderRoleIcon(
-                                role,
-                                'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
-                              )}
-                            </span>
-                          ))}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {roleStruct.isMinister && (
+                              <span
+                                title="Ministro"
+                                aria-label="Ministro"
+                                className="inline-flex items-center justify-center text-amber-400 shrink-0"
+                              >
+                                {renderRoleIcon(
+                                  'Ministro',
+                                  'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
+                                )}
+                              </span>
+                            )}
+                            {roleStruct.primaryRoles.map((role) => (
+                              <span
+                                key={`primary-${role}`}
+                                title={`Função principal: ${role}`}
+                                aria-label={`Função principal: ${role}`}
+                                className="inline-flex items-center justify-center text-orange-400 shrink-0"
+                              >
+                                {renderRoleIcon(
+                                  role,
+                                  'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
+                                )}
+                              </span>
+                            ))}
+                            {roleStruct.complementaryRoles.map((role) => (
+                              <span
+                                key={`comp-${role}`}
+                                title={`Função complementar: ${role}`}
+                                aria-label={`Função complementar: ${role}`}
+                                className="inline-flex items-center justify-center text-white shrink-0"
+                              >
+                                {renderRoleIcon(
+                                  role,
+                                  'w-4 h-4 sm:w-5 sm:h-5 shrink-0'
+                                )}
+                              </span>
+                            ))}
+                          </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {isExpanded && isMinistryAdmin && (
@@ -4663,80 +4767,77 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                       <Briefcase className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
                                       <span>Funções que desempenha:</span>
                                     </div>
-                                    <div className="space-y-1.5">
-                                      {/* Linha 1: Ministro */}
-                                      <div className="flex items-center">
-                                        <span
-                                          title={
-                                            roleStruct.isMinister
-                                              ? 'Ministro (habilitada)'
-                                              : 'Ministro (não habilitada)'
-                                          }
-                                          className={`inline-flex items-center justify-center gap-1.5 h-[24px] sm:h-[26px] px-2.5 sm:px-3 rounded-md border text-[10px] sm:text-[11px] tracking-tight leading-none whitespace-nowrap transition-colors ${
-                                            roleStruct.isMinister
-                                              ? 'bg-amber-500/20 border-amber-400/60 text-amber-300 font-bold'
-                                              : 'bg-slate-800/40 border-slate-800 text-slate-400 font-semibold opacity-45'
-                                          }`}
-                                        >
-                                          {renderRoleIcon(
-                                            'Ministro',
-                                            `w-3 h-3 shrink-0 ${
-                                              roleStruct.isMinister
-                                                ? 'text-amber-400'
-                                                : 'text-slate-400'
-                                            }`
-                                          )}
-                                          <span>Ministro</span>
-                                        </span>
-                                      </div>
-
-                                      {/* Linha 2: Demais funções (principais mais intensas, complementares suaves) */}
-                                      <div className="min-w-0 w-full flex flex-nowrap items-center gap-1 sm:gap-1.5">
-                                        {MINISTRY_FUNCTION_ROLES.map((role) => {
-                                          const isPrimary =
+                                    {(() => {
+                                      const selectedFunctionRoles =
+                                        MINISTRY_FUNCTION_ROLES.filter(
+                                          (role) =>
                                             roleStruct.primaryRoles.includes(
                                               role
-                                            );
-                                          const isComplementary =
+                                            ) ||
                                             roleStruct.complementaryRoles.includes(
                                               role
-                                            );
-                                          return (
+                                            )
+                                        );
+
+                                      if (
+                                        !roleStruct.isMinister &&
+                                        selectedFunctionRoles.length === 0
+                                      ) {
+                                        return (
+                                          <p className="text-[13px] sm:text-sm text-slate-500">
+                                            Nenhuma função selecionada
+                                          </p>
+                                        );
+                                      }
+
+                                      return (
+                                        <div className="min-w-0 w-full flex flex-wrap items-center gap-1.5">
+                                          {roleStruct.isMinister && (
                                             <span
-                                              key={role}
-                                              title={
-                                                isPrimary
-                                                  ? `${role} (Função principal)`
-                                                  : isComplementary
-                                                    ? `${role} (Função complementar)`
-                                                    : `${role} (não habilitada)`
-                                              }
-                                              className={`flex-auto min-w-0 inline-flex items-center justify-center gap-[3px] h-[24px] sm:h-[26px] px-1 sm:px-2 rounded-md border text-[9.5px] sm:text-[11px] tracking-tight leading-none whitespace-nowrap transition-colors ${
-                                                isPrimary
-                                                  ? 'bg-cyan-600 border-orange-400 text-white font-bold shadow-sm'
-                                                  : isComplementary
-                                                    ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 font-semibold'
-                                                    : 'bg-slate-800/40 border-slate-800 text-slate-400 font-semibold opacity-45'
-                                              }`}
+                                              title="Ministro (habilitada)"
+                                              className="inline-flex items-center justify-center gap-1.5 h-[26px] sm:h-[28px] px-2.5 sm:px-3 rounded-md border text-[11px] sm:text-xs tracking-tight leading-none whitespace-nowrap bg-amber-500/20 border-amber-400/60 text-amber-300 font-bold"
                                             >
                                               {renderRoleIcon(
-                                                role,
-                                                `w-[10px] h-[10px] sm:w-3 sm:h-3 shrink-0 ${
-                                                  isPrimary
-                                                    ? 'text-white'
-                                                    : isComplementary
-                                                      ? 'text-cyan-400'
-                                                      : 'text-slate-400'
-                                                }`
+                                                'Ministro',
+                                                'w-3.5 h-3.5 shrink-0 text-amber-400'
                                               )}
-                                              <span className="truncate">
-                                                {role}
-                                              </span>
+                                              <span>Ministro</span>
                                             </span>
-                                          );
-                                        })}
-                                      </div>
-                                    </div>
+                                          )}
+                                          {selectedFunctionRoles.map((role) => {
+                                            const isPrimary =
+                                              roleStruct.primaryRoles.includes(
+                                                role
+                                              );
+                                            return (
+                                              <span
+                                                key={role}
+                                                title={
+                                                  isPrimary
+                                                    ? `${role} (Função principal)`
+                                                    : `${role} (Função complementar)`
+                                                }
+                                                className={`inline-flex items-center justify-center gap-1.5 h-[26px] sm:h-[28px] px-2.5 sm:px-3 rounded-md border text-[11px] sm:text-xs tracking-tight leading-none whitespace-nowrap transition-colors ${
+                                                  isPrimary
+                                                    ? 'bg-cyan-600 border-orange-400 text-white font-bold shadow-sm'
+                                                    : 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 font-semibold'
+                                                }`}
+                                              >
+                                                {renderRoleIcon(
+                                                  role,
+                                                  `w-3.5 h-3.5 shrink-0 ${
+                                                    isPrimary
+                                                      ? 'text-white'
+                                                      : 'text-cyan-400'
+                                                  }`
+                                                )}
+                                                <span>{role}</span>
+                                              </span>
+                                            );
+                                          })}
+                                        </div>
+                                      );
+                                    })()}
                                   </div>
                                 </div>
                               ) : (
@@ -5107,7 +5208,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       </button>
                     </div>
 
-                    <div className="min-w-0 w-full flex flex-nowrap items-center gap-[3px] sm:gap-[4px]">
+                    <div className="min-w-0 w-full grid grid-cols-4 gap-1.5 md:flex md:flex-nowrap md:items-center md:gap-[4px]">
                       {MINISTRY_FUNCTION_ROLES.map((roleItem) => {
                         const isSelected = memberPrimaryRoles.includes(roleItem);
                         const isBlockedByComplementary =
@@ -5130,7 +5231,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                     ? 'Selecione apenas 1 função principal (ou 2 se uma delas for Vocal)'
                                     : `Selecionar ${roleItem} como função principal`
                             }
-                            className={`flex-auto min-w-0 inline-flex items-center justify-center gap-[2.5px] sm:gap-[4px] h-[28px] sm:h-[30px] px-[2px] sm:px-[5px] rounded-[6px] border text-[8.5px] sm:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap transition-all select-none ${
+                            className={`w-full md:w-auto md:flex-auto min-w-0 inline-flex items-center justify-center gap-1 h-[32px] md:h-[30px] px-1.5 md:px-[5px] rounded-[6px] border text-[10.5px] md:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap transition-all select-none ${
                               isSelected
                                 ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 cursor-pointer'
                                 : isDisabled
@@ -5140,11 +5241,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                           >
                             {renderRoleIcon(
                               roleItem,
-                              `w-[9px] h-[9px] sm:w-[12px] sm:h-[12px] shrink-0 ${
+                              `w-3 h-3 shrink-0 ${
                                 isSelected ? 'text-cyan-400' : 'text-slate-400'
                               }`
                             )}
-                            <span>{roleItem}</span>
+                            <span className="truncate">{roleItem}</span>
                           </button>
                         );
                       })}
@@ -5157,7 +5258,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                       Funções Complementares:
                     </label>
 
-                    <div className="min-w-0 w-full flex flex-nowrap items-center gap-[3px] sm:gap-[4px]">
+                    <div className="min-w-0 w-full grid grid-cols-4 gap-1.5 md:flex md:flex-nowrap md:items-center md:gap-[4px]">
                       {MINISTRY_FUNCTION_ROLES.map((roleItem) => {
                         const isSelected =
                           memberComplementaryRoles.includes(roleItem);
@@ -5179,7 +5280,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                                   ? `${roleItem} já selecionada em Função principal`
                                   : `Selecionar ${roleItem} como função complementar`
                             }
-                            className={`flex-auto min-w-0 inline-flex items-center justify-center gap-[2.5px] sm:gap-[4px] h-[28px] sm:h-[30px] px-[2px] sm:px-[5px] rounded-[6px] border text-[8.5px] sm:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap transition-all select-none ${
+                            className={`w-full md:w-auto md:flex-auto min-w-0 inline-flex items-center justify-center gap-1 h-[32px] md:h-[30px] px-1.5 md:px-[5px] rounded-[6px] border text-[10.5px] md:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap transition-all select-none ${
                               isSelected
                                 ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 cursor-pointer'
                                 : isBlockedByPrimary
@@ -5189,54 +5290,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
                           >
                             {renderRoleIcon(
                               roleItem,
-                              `w-[9px] h-[9px] sm:w-[12px] sm:h-[12px] shrink-0 ${
+                              `w-3 h-3 shrink-0 ${
                                 isSelected ? 'text-cyan-400' : 'text-slate-400'
                               }`
                             )}
-                            <span>{roleItem}</span>
+                            <span className="truncate">{roleItem}</span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
                 </div>
-
-                {/* 7. Classificação Vocal (abre automaticamente se Vocal for selecionado em Função principal ou Funções Complementares) */}
-                {isVocalRoleSelected && (
-                  <div className="sm:col-span-2 space-y-1.5 pt-0.5 animate-in fade-in">
-                    <label className="block text-xs font-semibold text-slate-400">
-                      Classificação vocal:
-                    </label>
-                    <div className="min-w-0 w-full flex flex-nowrap items-center gap-[3px] sm:gap-[4px]">
-                      {VOCAL_CLASSIFICATIONS.map((item) => {
-                        const isSelected =
-                          memberVocalClassification.toLowerCase() ===
-                          item.toLowerCase();
-                        return (
-                          <button
-                            key={item}
-                            type="button"
-                            onClick={() =>
-                              setMemberVocalClassification((prev) =>
-                                prev.toLowerCase() === item.toLowerCase()
-                                  ? 'Não definida'
-                                  : item
-                              )
-                            }
-                            aria-pressed={isSelected}
-                            className={`flex-auto min-w-0 inline-flex items-center justify-center h-[28px] sm:h-[30px] px-[2px] sm:px-[5px] rounded-[6px] border text-[8.5px] sm:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap transition-all cursor-pointer select-none ${
-                              isSelected
-                                ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
-                                : 'bg-slate-800/40 border-slate-800 text-slate-400 opacity-55 hover:opacity-90'
-                            }`}
-                          >
-                            <span className="truncate">{item}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           </form>
@@ -5303,128 +5367,142 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
           ========================================================================== */}
       {activeTab === 'avaliacao' && (
         <div className="space-y-6">
-          {/* Botões de seleção das avaliações (Vocal, Bateria, Instrumentistas e Ministros) */}
+          {/* Seletor de Abas das Avaliações: Vocal | Instrumental | Bateria | Ministro (linha deslizante laranja) */}
           {(() => {
             const evaluationOptions: Array<{
-              id: 'vocal' | 'bateria' | 'instrumentistas' | 'ministros';
+              id: 'vocal' | 'instrumentistas' | 'bateria' | 'ministros';
+              label: string;
               title: string;
               description: string;
               icon: React.ReactNode;
             }> = [
               {
                 id: 'vocal',
+                label: 'Vocal',
                 title: 'Avaliação Vocal',
                 description:
                   'Avaliação Vocal considerando critérios técnicos e musicais',
-                icon: <Mic2 className="w-6 h-6 sm:w-7 sm:h-7" />,
-              },
-              {
-                id: 'bateria',
-                title: 'Avaliação Técnica de Bateristas',
-                description:
-                  'Avaliação Técnica de Bateristas considerando critérios técnicos e musicais',
-                icon: <Drum className="w-6 h-6 sm:w-7 sm:h-7" />,
+                icon: <Mic2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
               },
               {
                 id: 'instrumentistas',
+                label: 'Instrumental',
                 title: 'Avaliação Técnica de Instrumentistas',
                 description:
                   'Avaliação Técnica de Instrumentistas considerando critérios técnicos e musicais',
-                icon: <ViolaoIcon className="w-6 h-6 sm:w-7 sm:h-7" />,
+                icon: (
+                  <ViolaoIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                ),
+              },
+              {
+                id: 'bateria',
+                label: 'Bateria',
+                title: 'Avaliação Técnica de Bateristas',
+                description:
+                  'Avaliação Técnica de Bateristas considerando critérios técnicos e musicais',
+                icon: <Drum className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
               },
               {
                 id: 'ministros',
+                label: 'Ministro',
                 title: 'Avaliação de Ministros',
                 description:
                   'Avaliação de Ministros considerando critérios espirituais, de liderança e musicais',
-                icon: <Award className="w-6 h-6 sm:w-7 sm:h-7" />,
+                icon: <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
               },
             ];
 
+            const activeType =
+              ministrySelectedEvaluationType === 'none'
+                ? 'vocal'
+                : ministrySelectedEvaluationType;
+
+            const activeIndex = Math.max(
+              0,
+              evaluationOptions.findIndex((opt) => opt.id === activeType)
+            );
+            const selectedOption = evaluationOptions[activeIndex];
+
+            const indicatorTranslateClass =
+              activeIndex === 0
+                ? 'translate-x-0'
+                : activeIndex === 1
+                  ? 'translate-x-full'
+                  : activeIndex === 2
+                    ? 'translate-x-[200%]'
+                    : 'translate-x-[300%]';
+
             const handleSelectEvaluationOption = (
-              optionId: 'vocal' | 'bateria' | 'instrumentistas' | 'ministros'
+              optionId: 'vocal' | 'instrumentistas' | 'bateria' | 'ministros'
             ) => {
-              if (ministrySelectedEvaluationType === optionId) {
-                if (optionId === 'vocal') {
-                  handleResetForm();
-                  setMinistryEvaluationSubView('none');
-                } else if (optionId === 'bateria') {
-                  setMinistryDrumEvaluationSubView('none');
-                } else if (optionId === 'instrumentistas') {
-                  setMinistryInstrumentEvaluationSubView('none');
-                } else {
-                  setMinistryMinisterEvaluationSubView('none');
-                }
-                setMinistrySelectedEvaluationType('none');
-              } else {
-                handleResetForm();
-                setMinistryEvaluationSubView('none');
-                setMinistryDrumEvaluationSubView('none');
-                setMinistryInstrumentEvaluationSubView('none');
-                setMinistryMinisterEvaluationSubView('none');
-                setMinistrySelectedEvaluationType(optionId);
-              }
+              if (ministrySelectedEvaluationType === optionId) return;
+
+              const currentSubView =
+                activeType === 'vocal'
+                  ? ministryEvaluationSubView
+                  : activeType === 'bateria'
+                    ? ministryDrumEvaluationSubView
+                    : activeType === 'instrumentistas'
+                      ? ministryInstrumentEvaluationSubView
+                      : ministryMinisterEvaluationSubView;
+
+              const preservedSubView: 'none' | 'list' | 'comparative' =
+                currentSubView === 'comparative' || currentSubView === 'list'
+                  ? currentSubView
+                  : 'none';
+
+              handleResetForm();
+              setMinistryEvaluationSubView(
+                optionId === 'vocal' ? preservedSubView : 'none'
+              );
+              setMinistryDrumEvaluationSubView(
+                optionId === 'bateria' ? preservedSubView : 'none'
+              );
+              setMinistryInstrumentEvaluationSubView(
+                optionId === 'instrumentistas' ? preservedSubView : 'none'
+              );
+              setMinistryMinisterEvaluationSubView(
+                optionId === 'ministros' ? preservedSubView : 'none'
+              );
+              setMinistrySelectedEvaluationType(optionId);
             };
 
-            const selectedOption = evaluationOptions.find(
-              (opt) => opt.id === ministrySelectedEvaluationType
-            );
+            return (
+              <div className="space-y-3">
+                <div className="relative grid grid-cols-4 border-b border-slate-800">
+                  {evaluationOptions.map((opt) => {
+                    const isActive = opt.id === activeType;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectEvaluationOption(opt.id)}
+                        title={opt.title}
+                        aria-label={opt.description}
+                        aria-pressed={isActive}
+                        className={`py-2.5 px-1 sm:px-3 text-[11px] sm:text-sm font-bold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-1 sm:gap-2 min-w-0 ${
+                          isActive
+                            ? 'text-cyan-400'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span className="truncate">{opt.label}</span>
+                      </button>
+                    );
+                  })}
 
-            if (selectedOption) {
-              return (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    {evaluationOptions.map((opt) => {
-                      const isActive = opt.id === ministrySelectedEvaluationType;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => handleSelectEvaluationOption(opt.id)}
-                          title={opt.title}
-                          aria-label={opt.description}
-                          aria-pressed={isActive}
-                          className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 ${
-                            isActive
-                              ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
-                              : 'bg-slate-900/90 hover:bg-cyan-500/15 border-slate-800 hover:border-cyan-500/40 text-slate-400 hover:text-cyan-300 shadow-sm'
-                          }`}
-                        >
-                          {opt.icon}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-xs sm:text-sm font-semibold text-white">
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/4 bg-orange-500 rounded-full transition-transform duration-300 ease-out ${indicatorTranslateClass}`}
+                  />
+                </div>
+
+                {selectedOption && (
+                  <p className="text-xs sm:text-sm text-slate-400">
                     {selectedOption.description}
                   </p>
-                </div>
-              );
-            }
-
-            return (
-              <div className="flex flex-col gap-3">
-                {evaluationOptions.map((opt) => (
-                  <div key={opt.id} className="flex items-center gap-3.5">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectEvaluationOption(opt.id)}
-                      title={opt.title}
-                      aria-label={opt.description}
-                      aria-pressed={false}
-                      className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl border flex items-center justify-center shrink-0 transition-all cursor-pointer active:scale-95 bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/35 hover:border-cyan-400 text-cyan-400 shadow-sm"
-                    >
-                      {opt.icon}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectEvaluationOption(opt.id)}
-                      className="text-left text-xs sm:text-sm text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
-                    >
-                      {opt.description}
-                    </button>
-                  </div>
-                ))}
+                )}
               </div>
             );
           })()}

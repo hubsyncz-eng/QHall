@@ -482,12 +482,12 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const [ministrySelectedEvaluationType, setMinistrySelectedEvaluationType] =
-    useState<'none' | 'vocal' | 'bateria' | 'instrumentistas' | 'ministros'>('none');
+    useState<'none' | 'vocal' | 'bateria' | 'instrumentistas' | 'ministros'>('vocal');
 
   const [ministryNewEvaluationTrigger, setMinistryNewEvaluationTrigger] = useState<number>(0);
   const [ministryEvaluationSubView, setMinistryEvaluationSubView] = useState<
     'none' | 'list' | 'form' | 'comparative'
-  >('none');
+  >('comparative');
 
   const triggerNewMinistryEvaluation = useCallback(() => {
     setMinistrySelectedEvaluationType('vocal');

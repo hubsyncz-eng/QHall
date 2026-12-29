@@ -363,8 +363,8 @@ export const Header: React.FC<HeaderProps> = () => {
         icon: <Mic2 className="w-4 h-4 text-cyan-400 shrink-0" />,
         isActive: ministryActiveView === 'avaliacao',
         onClick: () => {
-          setMinistrySelectedEvaluationType('none');
-          setMinistryEvaluationSubView('none');
+          setMinistrySelectedEvaluationType('vocal');
+          setMinistryEvaluationSubView('comparative');
           setMinistryDrumEvaluationSubView('none');
           setMinistryInstrumentEvaluationSubView('none');
           setMinistryMinisterEvaluationSubView('none');

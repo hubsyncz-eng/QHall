@@ -90,6 +90,8 @@ const INSTRUMENT_OPTIONS = [
   'Guitarra',
   'Baixo',
   'Teclado',
+  'Sax',
+  'Trompete',
   'Outro',
 ];
 
@@ -135,6 +137,8 @@ const inferMemberInstrument = (member?: MinistryMember): string => {
     if (r.includes('guit')) return 'Guitarra';
     if (r.includes('baix')) return 'Baixo';
     if (r.includes('tecl') || r.includes('pian')) return 'Teclado';
+    if (r.includes('sax')) return 'Sax';
+    if (r.includes('tromp')) return 'Trompete';
   }
   return '';
 };

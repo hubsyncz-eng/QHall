@@ -60,3 +60,48 @@ export const ClaveDeSolIcon: React.FC<{ className?: string }> = ({
   </svg>
 );
 
+export const SaxIcon: React.FC<{ className?: string }> = ({
+  className = 'w-4 h-4',
+}) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={`${className} shrink-0`}
+    aria-hidden="true"
+  >
+    <path d="M4 4.5H7.2C8.7 4.5 9.5 5.4 9.5 7V17.2C9.5 19.5 11.4 21 13.7 21C16 21 17.7 19.4 18.2 17.1L19.6 12.2" />
+    <path d="M14.6 11.2L20.6 12.6" />
+    <path d="M15.5 11.5L15 16.2C14.8 17.3 14.2 17.8 13.5 17.8" />
+    <path d="M9.5 8.5H11.5" />
+    <path d="M9.5 11.5H11.8" />
+    <path d="M9.5 14.5H11.8" />
+  </svg>
+);
+
+export const TrompeteIcon: React.FC<{ className?: string }> = ({
+  className = 'w-4 h-4',
+}) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={`${className} shrink-0`}
+    aria-hidden="true"
+  >
+    <path d="M2.5 11V14" />
+    <path d="M2.5 12.5H15.5" />
+    <path d="M15.5 12.5C17.8 12.5 19.5 10.7 21 8V17C19.5 14.3 17.8 12.5 15.5 12.5Z" />
+    <path d="M7 12.5V15.8C7 16.9 7.8 17.7 8.9 17.7H13.6C14.7 17.7 15.5 16.9 15.5 15.8V12.5" />
+    <path d="M9.2 9V12.5" />
+    <path d="M11.3 9V12.5" />
+    <path d="M13.4 9V12.5" />
+  </svg>
+);
+
