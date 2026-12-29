@@ -22,6 +22,7 @@ import {
   Speaker,
   Plus,
 } from 'lucide-react';
+import { RadialPieMenu, RadialMenuEntry } from './RadialPieMenu.tsx';
 
 interface HeaderProps {
   onOpenAgencyRegisterModal?: () => void;
@@ -75,8 +76,7 @@ export const Header: React.FC<HeaderProps> = () => {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isHeaderSearchOpen, setIsHeaderSearchOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuPanelRef = useRef<HTMLElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isAgencyView =
@@ -104,30 +104,6 @@ export const Header: React.FC<HeaderProps> = () => {
   const canEvaluateVocal = isMinistryAdmin || isMinistryEvaluator;
 
   const hasSideMenu = Boolean(currentUser);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const insideTrigger = menuRef.current?.contains(target);
-      const insidePanel = menuPanelRef.current?.contains(target);
-      if (!insideTrigger && !insidePanel) {
-        setIsMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsMenuOpen(false);
-      }
-    };
-    if (isMenuOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('keydown', handleKeyDown);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isMenuOpen]);
 
   useEffect(() => {
     setIsMenuOpen(false);
@@ -158,17 +134,7 @@ export const Header: React.FC<HeaderProps> = () => {
     }
   }, [isHeaderSearchOpen]);
 
-  interface HeaderMenuEntry {
-    id: string;
-    label: string;
-    icon: React.ReactNode;
-    isActive?: boolean;
-    variant?: 'default' | 'danger';
-    dividerBefore?: boolean;
-    onClick: () => void;
-  }
-
-  const menuEntries: HeaderMenuEntry[] = [];
+  const menuEntries: RadialMenuEntry[] = [];
 
   if (isAgencyView) {
     menuEntries.push({
@@ -459,17 +425,19 @@ export const Header: React.FC<HeaderProps> = () => {
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20 gap-3">
           
-          {/* Left Side: 3-Line Menu Trigger + Active Tab Title */}
-          <div className="relative flex items-center gap-2 sm:gap-3 min-w-0" ref={menuRef}>
+          {/* Left Side: Radial Menu Trigger + Active Tab Title */}
+          <div className="relative flex items-center gap-2 sm:gap-3 min-w-0">
             
-            {/* 3-Line Menu Trigger (expands tabs list descending line by line) */}
+            {/* Menu Trigger (opens Radial / Pie Menu) */}
             {hasSideMenu && (
               <button
+                ref={menuTriggerRef}
                 type="button"
                 onClick={() => setIsMenuOpen((prev) => !prev)}
                 aria-expanded={isMenuOpen}
-                aria-label={isMenuOpen ? 'Fechar menu de abas' : 'Expandir menu de abas'}
-                title={isMenuOpen ? 'Fechar menu' : 'Expandir abas'}
+                aria-haspopup="menu"
+                aria-label={isMenuOpen ? 'Fechar menu radial' : 'Abrir menu radial'}
+                title={isMenuOpen ? 'Fechar menu' : 'Abrir menu radial'}
                 className="qhall-menu-trigger w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex flex-col items-center justify-center gap-[4.5px] cursor-pointer transition-colors shrink-0"
               >
                 <span
@@ -1006,35 +974,17 @@ export const Header: React.FC<HeaderProps> = () => {
             </div>
           </div>
         )}
-        {/* Lista de abas expandida na cor do cabeçalho, logo abaixo dos três traços */}
-        {hasSideMenu && isMenuOpen && (
-          <nav
-            ref={menuPanelRef}
-            aria-label="Navegação de abas"
-            className="qhall-header-menu-panel absolute left-0 sm:left-6 lg:left-8 top-full w-60 sm:w-64 backdrop-blur-xl py-1.5 flex flex-col z-50"
-          >
-            {menuEntries.map((entry) => (
-              <React.Fragment key={entry.id}>
-                {entry.dividerBefore && (
-                  <div className="my-1 border-t border-slate-800/80" />
-                )}
-                <button
-                  type="button"
-                  onClick={entry.onClick}
-                  className={`qhall-header-menu-item w-full flex items-center gap-3 px-5 py-2.5 text-left text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                    entry.variant === 'danger'
-                      ? 'text-rose-300 hover:text-rose-200'
-                      : entry.isActive
-                        ? 'qhall-header-menu-item-active text-cyan-300'
-                        : 'text-slate-200 hover:text-white'
-                  }`}
-                >
-                  {entry.icon}
-                  <span className="truncate">{entry.label}</span>
-                </button>
-              </React.Fragment>
-            ))}
-          </nav>
+        {/* Menu Radial / Pie Menu */}
+        {hasSideMenu && (
+          <RadialPieMenu
+            isOpen={isMenuOpen}
+            onClose={() => setIsMenuOpen(false)}
+            entries={menuEntries}
+            activeLabel={
+              menuEntries.find((entry) => entry.isActive)?.label || 'Menu'
+            }
+            anchorRef={menuTriggerRef}
+          />
         )}
       </div>
     </header>
