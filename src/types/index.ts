@@ -356,4 +356,65 @@ export interface MinistryEquipment {
   updatedAt: string;
 }
 
+export type RepertoireCategory =
+  | 'Adoração'
+  | 'Celebração'
+  | 'Ministração'
+  | 'Abertura'
+  | 'Ceia'
+  | 'Oferta'
+  | 'Outro';
+
+export type RepertoireStatus = 'Ativa' | 'Em ensaio' | 'Arquivada';
+
+export interface RepertoireSong {
+  id: string;
+  title: string;
+  artist?: string;
+  musicalKey?: string;
+  bpm?: number | null;
+  timeSignature?: string;
+  category: RepertoireCategory;
+  status: RepertoireStatus;
+  youtubeUrl?: string;
+  chordUrl?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ScheduleStatus = 'Rascunho' | 'Publicada' | 'Concluída';
+
+export interface ScheduleAssignment {
+  role: string;
+  memberId?: string;
+  memberName: string;
+}
+
+export interface ScheduleSongItem {
+  songId?: string;
+  title: string;
+  artist?: string;
+  musicalKey?: string;
+  bpm?: number | null;
+}
+
+export interface MinistrySchedule {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  time?: string; // HH:mm
+  rehearsalDate?: string; // YYYY-MM-DD
+  rehearsalTime?: string; // HH:mm
+  status: ScheduleStatus;
+  ministerId?: string;
+  ministerName?: string;
+  assignments: ScheduleAssignment[];
+  songs: ScheduleSongItem[];
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+
 

@@ -21,8 +21,20 @@ import {
   FileText,
   Speaker,
   Plus,
+  CalendarDays,
+  Music,
+  ListPlus,
 } from 'lucide-react';
-import { RadialPieMenu, RadialMenuEntry } from './RadialPieMenu.tsx';
+
+interface HeaderMenuEntry {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  isActive?: boolean;
+  variant?: 'default' | 'danger';
+  dividerBefore?: boolean;
+  onClick: () => void;
+}
 
 interface HeaderProps {
   onOpenAgencyRegisterModal?: () => void;
@@ -48,6 +60,13 @@ export const Header: React.FC<HeaderProps> = () => {
     ministryEquipmentSearch,
     setMinistryEquipmentSearch,
     triggerNewMinistryEquipment,
+    ministryScheduleSearch,
+    setMinistryScheduleSearch,
+    triggerNewMinistrySchedule,
+    triggerBatchMinistrySchedule,
+    ministryRepertoireSearch,
+    setMinistryRepertoireSearch,
+    triggerNewMinistrySong,
     ministrySelectedEvaluationType,
     setMinistrySelectedEvaluationType,
     triggerNewMinistryEvaluation,
@@ -75,8 +94,10 @@ export const Header: React.FC<HeaderProps> = () => {
   } = useRealtime();
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [hoveredMenuIndex, setHoveredMenuIndex] = useState<number | null>(null);
   const [isHeaderSearchOpen, setIsHeaderSearchOpen] = useState(false);
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuPanelRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isAgencyView =
@@ -109,6 +130,39 @@ export const Header: React.FC<HeaderProps> = () => {
     setIsMenuOpen(false);
   }, [currentUser, adminPerspective]);
 
+  useEffect(() => {
+    if (!isMenuOpen) {
+      setHoveredMenuIndex(null);
+      return;
+    }
+
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        menuPanelRef.current &&
+        !menuPanelRef.current.contains(target) &&
+        menuTriggerRef.current &&
+        !menuTriggerRef.current.contains(target)
+      ) {
+        setIsMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMenuOpen]);
+
   const isPessoasTab =
     isMasterView &&
     (ministryActiveView === 'pessoas' ||
@@ -118,6 +172,12 @@ export const Header: React.FC<HeaderProps> = () => {
   const isEquipamentosTab =
     isMasterView && ministryActiveView === 'equipamentos';
 
+  const isEscalasTab =
+    isMasterView && ministryActiveView === 'escalas';
+
+  const isRepertorioTab =
+    isMasterView && ministryActiveView === 'repertorio';
+
   const isAvaliacaoTab =
     isMasterView && canEvaluateVocal && ministryActiveView === 'avaliacao';
 
@@ -126,7 +186,7 @@ export const Header: React.FC<HeaderProps> = () => {
 
   useEffect(() => {
     setIsHeaderSearchOpen(false);
-  }, [isPessoasTab, isEquipamentosTab]);
+  }, [isPessoasTab, isEquipamentosTab, isEscalasTab, isRepertorioTab]);
 
   useEffect(() => {
     if (isHeaderSearchOpen && searchInputRef.current) {
@@ -134,7 +194,7 @@ export const Header: React.FC<HeaderProps> = () => {
     }
   }, [isHeaderSearchOpen]);
 
-  const menuEntries: RadialMenuEntry[] = [];
+  const menuEntries: HeaderMenuEntry[] = [];
 
   if (isAgencyView) {
     menuEntries.push({
@@ -319,6 +379,26 @@ export const Header: React.FC<HeaderProps> = () => {
           setMinistryActiveView('pessoas');
           setIsMenuOpen(false);
         },
+      },
+      {
+        id: 'ministry-escalas',
+        label: 'Escalas',
+        icon: <CalendarDays className="w-4 h-4 text-cyan-400 shrink-0" />,
+        isActive: ministryActiveView === 'escalas',
+        onClick: () => {
+          setMinistryActiveView('escalas');
+          setIsMenuOpen(false);
+        },
+      },
+      {
+        id: 'ministry-repertorio',
+        label: 'Repertório',
+        icon: <Music className="w-4 h-4 text-cyan-400 shrink-0" />,
+        isActive: ministryActiveView === 'repertorio',
+        onClick: () => {
+          setMinistryActiveView('repertorio');
+          setIsMenuOpen(false);
+        },
       }
     );
 
@@ -425,10 +505,10 @@ export const Header: React.FC<HeaderProps> = () => {
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-20 gap-3">
           
-          {/* Left Side: Radial Menu Trigger + Active Tab Title */}
+          {/* Left Side: Classic Dropdown Menu Trigger + Active Tab Title */}
           <div className="relative flex items-center gap-2 sm:gap-3 min-w-0">
             
-            {/* Menu Trigger (opens Radial / Pie Menu) */}
+            {/* Menu Trigger (opens Classic Dropdown Menu) */}
             {hasSideMenu && (
               <button
                 ref={menuTriggerRef}
@@ -436,8 +516,8 @@ export const Header: React.FC<HeaderProps> = () => {
                 onClick={() => setIsMenuOpen((prev) => !prev)}
                 aria-expanded={isMenuOpen}
                 aria-haspopup="menu"
-                aria-label={isMenuOpen ? 'Fechar menu radial' : 'Abrir menu radial'}
-                title={isMenuOpen ? 'Fechar menu' : 'Abrir menu radial'}
+                aria-label={isMenuOpen ? 'Fechar menu' : 'Abrir menu'}
+                title={isMenuOpen ? 'Fechar menu' : 'Abrir menu'}
                 className="qhall-menu-trigger w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex flex-col items-center justify-center gap-[4.5px] cursor-pointer transition-colors shrink-0"
               >
                 <span
@@ -490,15 +570,19 @@ export const Header: React.FC<HeaderProps> = () => {
                       ? 'Pessoas'
                       : ministryActiveView === 'historico'
                         ? 'Histórico'
-                        : ministryActiveView === 'avaliacao'
-                          ? 'Avaliações'
-                          : ministryActiveView === 'equipamentos'
-                            ? 'Equipamentos'
-                            : ministryActiveView === 'relatorios'
-                              ? 'Relatórios'
-                              : ministryActiveView === 'configuracoes'
-                                ? 'Configurações'
-                                : 'Louvor QHall'
+                        : ministryActiveView === 'escalas'
+                          ? 'Escalas'
+                          : ministryActiveView === 'repertorio'
+                            ? 'Repertório'
+                            : ministryActiveView === 'avaliacao'
+                              ? 'Avaliações'
+                              : ministryActiveView === 'equipamentos'
+                                ? 'Equipamentos'
+                                : ministryActiveView === 'relatorios'
+                                  ? 'Relatórios'
+                                  : ministryActiveView === 'configuracoes'
+                                    ? 'Configurações'
+                                    : 'Louvor QHall'
                   : 'Louvor QHall'}
               </h1>
             </div>
@@ -607,6 +691,87 @@ export const Header: React.FC<HeaderProps> = () => {
                   aria-label="Buscar equipamento"
                   className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
                     isHeaderSearchOpen || ministryEquipmentSearch.trim().length > 0
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Search className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                </button>
+              </div>
+            )}
+
+            {isEscalasTab && (
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                {isMinistryAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsHeaderSearchOpen(false);
+                        triggerNewMinistrySchedule();
+                      }}
+                      title="Nova escala"
+                      aria-label="Nova escala"
+                      className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white"
+                    >
+                      <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsHeaderSearchOpen(false);
+                        triggerBatchMinistrySchedule();
+                      }}
+                      title="Inclusão em lote de escalas"
+                      aria-label="Inclusão em lote de escalas"
+                      className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white"
+                    >
+                      <ListPlus className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsHeaderSearchOpen((prev) => !prev)}
+                  title="Buscar escala"
+                  aria-label="Buscar escala"
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    isHeaderSearchOpen || ministryScheduleSearch.trim().length > 0
+                      ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
+                      : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Search className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                </button>
+              </div>
+            )}
+
+            {isRepertorioTab && (
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                {canEvaluateVocal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsHeaderSearchOpen(false);
+                      triggerNewMinistrySong();
+                    }}
+                    title="Incluir música no repertório"
+                    aria-label="Incluir música no repertório"
+                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white"
+                  >
+                    <Plus className="w-3.5 h-3.5 sm:w-5 sm:h-5" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsHeaderSearchOpen((prev) => !prev)}
+                  title="Buscar música no repertório"
+                  aria-label="Buscar música no repertório"
+                  className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all cursor-pointer ${
+                    isHeaderSearchOpen || ministryRepertoireSearch.trim().length > 0
                       ? 'bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-indigo-500/25 border-cyan-400 text-cyan-300 shadow-md shadow-cyan-500/15'
                       : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700/80 text-slate-300 hover:text-white'
                   }`}
@@ -974,17 +1139,146 @@ export const Header: React.FC<HeaderProps> = () => {
             </div>
           </div>
         )}
-        {/* Menu Radial / Pie Menu */}
-        {hasSideMenu && (
-          <RadialPieMenu
-            isOpen={isMenuOpen}
-            onClose={() => setIsMenuOpen(false)}
-            entries={menuEntries}
-            activeLabel={
-              menuEntries.find((entry) => entry.isActive)?.label || 'Menu'
-            }
-            anchorRef={menuTriggerRef}
-          />
+
+        {/* Barra de busca no cabeçalho superior (aba Escalas) */}
+        {isEscalasTab && (isHeaderSearchOpen || ministryScheduleSearch.trim().length > 0) && (
+          <div className="pb-3 pt-1 animate-in fade-in">
+            <div className="relative">
+              <Search className="w-4 h-4 text-cyan-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={ministryScheduleSearch}
+                onChange={(e) => setMinistryScheduleSearch(e.target.value)}
+                placeholder="Buscar escala por culto, ministro, integrante ou música..."
+                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 transition-colors"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setMinistryScheduleSearch('');
+                  setIsHeaderSearchOpen(false);
+                }}
+                title="Fechar busca"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 absolute right-2 top-1/2 -translate-y-1/2 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Barra de busca no cabeçalho superior (aba Repertório) */}
+        {isRepertorioTab && (isHeaderSearchOpen || ministryRepertoireSearch.trim().length > 0) && (
+          <div className="pb-3 pt-1 animate-in fade-in">
+            <div className="relative">
+              <Search className="w-4 h-4 text-cyan-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={ministryRepertoireSearch}
+                onChange={(e) => setMinistryRepertoireSearch(e.target.value)}
+                placeholder="Buscar música por título, artista, tom ou categoria..."
+                className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 transition-colors"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setMinistryRepertoireSearch('');
+                  setIsHeaderSearchOpen(false);
+                }}
+                title="Fechar busca"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 absolute right-2 top-1/2 -translate-y-1/2 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+        {/* Menu Clássico Descendo em Linha com Efeito de Crescimento ao Passar por Cima */}
+        {hasSideMenu && isMenuOpen && (
+          <div
+            ref={menuPanelRef}
+            role="menu"
+            aria-label="Menu de navegação"
+            onMouseLeave={() => setHoveredMenuIndex(null)}
+            className="qhall-header-menu-panel absolute top-full left-0 sm:left-6 lg:left-8 w-48 sm:w-52 z-50 px-2 py-2 flex flex-col gap-0.5 overflow-visible"
+          >
+            {menuEntries.map((entry, idx) => {
+              const isDanger = entry.variant === 'danger';
+              const isHovered = hoveredMenuIndex === idx;
+              const isNeighbor =
+                hoveredMenuIndex !== null && Math.abs(hoveredMenuIndex - idx) === 1;
+              const shiftDir =
+                hoveredMenuIndex === null || hoveredMenuIndex === idx
+                  ? 0
+                  : idx < hoveredMenuIndex
+                    ? -2
+                    : 2;
+
+              const rowTransform = isHovered
+                ? 'scale(1.04)'
+                : isNeighbor
+                  ? `translateY(${shiftDir}px) scale(1.015)`
+                  : shiftDir !== 0
+                    ? `translateY(${shiftDir}px)`
+                    : 'none';
+
+              const contentTransform = isHovered
+                ? 'scale(1.07) translateX(3px)'
+                : isNeighbor
+                  ? 'scale(1.02) translateX(1px)'
+                  : 'none';
+
+              return (
+                <React.Fragment key={entry.id}>
+                  {entry.dividerBefore && (
+                    <div
+                      role="separator"
+                      className="my-1.5 mx-2 h-px bg-slate-700/60"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-current={entry.isActive ? 'page' : undefined}
+                    onClick={entry.onClick}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType !== 'touch') {
+                        setHoveredMenuIndex(idx);
+                      }
+                    }}
+                    onFocus={() => setHoveredMenuIndex(idx)}
+                    onBlur={() =>
+                      setHoveredMenuIndex((prev) => (prev === idx ? null : prev))
+                    }
+                    style={{ transform: rowTransform }}
+                    className={`qhall-header-menu-item relative w-full flex items-center rounded-lg px-2.5 py-2 text-left text-[13.5px] font-medium cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70 ${
+                      isHovered ? 'z-10 qhall-header-menu-item-hovered' : 'z-0'
+                    } ${
+                      isDanger
+                        ? 'qhall-header-menu-item-danger text-rose-400'
+                        : entry.isActive
+                          ? 'qhall-header-menu-item-active text-orange-400 font-semibold'
+                          : 'text-slate-200'
+                    }`}
+                  >
+                    <span
+                      style={{ transform: contentTransform }}
+                      className="qhall-header-menu-item-inner flex items-center gap-2.5 w-full origin-left"
+                    >
+                      <span className="inline-flex items-center justify-center shrink-0">
+                        {entry.icon}
+                      </span>
+                      <span className="whitespace-nowrap leading-snug">
+                        {entry.label}
+                      </span>
+                    </span>
+                  </button>
+                </React.Fragment>
+              );
+            })}
+          </div>
         )}
       </div>
     </header>

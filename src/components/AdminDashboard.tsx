@@ -69,6 +69,8 @@ import {
   TrompeteIcon,
 } from './MinistryRoleIcons.tsx';
 import { EquipmentTab } from './EquipmentTab.tsx';
+import { EscalasTab } from './EscalasTab.tsx';
+import { RepertoireTab } from './RepertoireTab.tsx';
 import { DrumEvaluationTab, DRUM_CRITERIA } from './DrumEvaluationTab.tsx';
 import {
   InstrumentEvaluationTab,
@@ -6050,6 +6052,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = () => {
             </>
           )}
         </div>
+      )}
+
+      {/* ==========================================================================
+          ABA: ESCALAS DO MINISTÉRIO DE LOUVOR
+          ========================================================================== */}
+      {activeTab === 'escalas' && (
+        <EscalasTab isMinistryAdmin={isMinistryAdmin} />
+      )}
+
+      {/* ==========================================================================
+          ABA: REPERTÓRIO DO MINISTÉRIO DE LOUVOR
+          ========================================================================== */}
+      {activeTab === 'repertorio' && (
+        <RepertoireTab canManageRepertoire={canEvaluateVocal} />
       )}
 
       {/* ==========================================================================

@@ -267,6 +267,58 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "name", "category", "quantity", "status", "createdAt"]
+    },
+    "RepertoireSong": {
+      "title": "RepertoireSong",
+      "description": "Música cadastrada no repertório do Ministério de Louvor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "artist": { "type": "string", "maxLength": 150 },
+        "musicalKey": { "type": "string", "maxLength": 20 },
+        "bpm": { "type": "number" },
+        "timeSignature": { "type": "string", "maxLength": 15 },
+        "category": {
+          "type": "string",
+          "enum": ["Adoração", "Celebração", "Ministração", "Abertura", "Ceia", "Oferta", "Outro"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Ativa", "Em ensaio", "Arquivada"]
+        },
+        "youtubeUrl": { "type": "string", "maxLength": 400 },
+        "chordUrl": { "type": "string", "maxLength": 400 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "status", "createdAt"]
+    },
+    "MinistrySchedule": {
+      "title": "MinistrySchedule",
+      "description": "Escala de culto e equipe do Ministério de Louvor",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 10 },
+        "rehearsalDate": { "type": "string", "maxLength": 20 },
+        "rehearsalTime": { "type": "string", "maxLength": 10 },
+        "status": {
+          "type": "string",
+          "enum": ["Rascunho", "Publicada", "Concluída"]
+        },
+        "ministerId": { "type": "string", "maxLength": 128 },
+        "ministerName": { "type": "string", "maxLength": 150 },
+        "assignments": { "type": "array" },
+        "songs": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "date", "status", "assignments", "songs", "createdAt"]
     }
   },
   "firestore": {
@@ -317,6 +369,14 @@
     "/ministry_equipments/{equipmentId}": {
       "schema": { "$ref": "#/entities/MinistryEquipment" },
       "description": "Cadastro e controle de equipamentos do Ministério de Louvor"
+    },
+    "/ministry_repertoire/{songId}": {
+      "schema": { "$ref": "#/entities/RepertoireSong" },
+      "description": "Banco de músicas e repertório do Ministério de Louvor"
+    },
+    "/ministry_schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/MinistrySchedule" },
+      "description": "Escalas de cultos, equipe e músicas do Ministério de Louvor"
     }
   }
 }

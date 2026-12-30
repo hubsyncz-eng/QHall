@@ -70,9 +70,9 @@ interface RealtimeContextValue {
   setConstrutoraActiveView: (
     view: 'schedule' | 'dashboard' | 'partners' | 'empreendimentos'
   ) => void;
-  ministryActiveView: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'equipamentos' | 'relatorios' | 'configuracoes';
+  ministryActiveView: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'escalas' | 'repertorio' | 'avaliacao' | 'equipamentos' | 'relatorios' | 'configuracoes';
   setMinistryActiveView: (
-    view: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'equipamentos' | 'relatorios' | 'configuracoes'
+    view: 'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'escalas' | 'repertorio' | 'avaliacao' | 'equipamentos' | 'relatorios' | 'configuracoes'
   ) => void;
   ministryMemberSearch: string;
   setMinistryMemberSearch: (query: string) => void;
@@ -82,6 +82,16 @@ interface RealtimeContextValue {
   setMinistryEquipmentSearch: (query: string) => void;
   ministryNewEquipmentTrigger: number;
   triggerNewMinistryEquipment: () => void;
+  ministryScheduleSearch: string;
+  setMinistryScheduleSearch: (query: string) => void;
+  ministryNewScheduleTrigger: number;
+  triggerNewMinistrySchedule: () => void;
+  ministryBatchScheduleTrigger: number;
+  triggerBatchMinistrySchedule: () => void;
+  ministryRepertoireSearch: string;
+  setMinistryRepertoireSearch: (query: string) => void;
+  ministryNewSongTrigger: number;
+  triggerNewMinistrySong: () => void;
   ministrySelectedEvaluationType: 'none' | 'vocal' | 'bateria' | 'instrumentistas' | 'ministros';
   setMinistrySelectedEvaluationType: (
     type: 'none' | 'vocal' | 'bateria' | 'instrumentistas' | 'ministros'
@@ -461,9 +471,9 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Active sub-view inside Partner perspective ('schedule' | 'dashboard')
   const [partnerActiveView, setPartnerActiveView] = useState<'schedule' | 'dashboard'>('schedule');
 
-  // Active sub-view for Ministry management ('home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'equipamentos' | 'relatorios' | 'configuracoes')
+  // Active sub-view for Ministry management ('home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'escalas' | 'repertorio' | 'avaliacao' | 'equipamentos' | 'relatorios' | 'configuracoes')
   const [ministryActiveView, setMinistryActiveView] = useState<
-    'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'avaliacao' | 'equipamentos' | 'relatorios' | 'configuracoes'
+    'home' | 'pessoas' | 'historico' | 'incluir_cadastro' | 'escalas' | 'repertorio' | 'avaliacao' | 'equipamentos' | 'relatorios' | 'configuracoes'
   >('home');
   const [ministryMemberSearch, setMinistryMemberSearch] = useState<string>('');
   const [ministryNewMemberTrigger, setMinistryNewMemberTrigger] = useState<number>(0);
@@ -479,6 +489,28 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const triggerNewMinistryEquipment = useCallback(() => {
     setMinistryNewEquipmentTrigger((prev) => prev + 1);
     setMinistryActiveView('equipamentos');
+  }, []);
+
+  const [ministryScheduleSearch, setMinistryScheduleSearch] = useState<string>('');
+  const [ministryNewScheduleTrigger, setMinistryNewScheduleTrigger] = useState<number>(0);
+  const [ministryBatchScheduleTrigger, setMinistryBatchScheduleTrigger] = useState<number>(0);
+
+  const triggerNewMinistrySchedule = useCallback(() => {
+    setMinistryNewScheduleTrigger((prev) => prev + 1);
+    setMinistryActiveView('escalas');
+  }, []);
+
+  const triggerBatchMinistrySchedule = useCallback(() => {
+    setMinistryBatchScheduleTrigger((prev) => prev + 1);
+    setMinistryActiveView('escalas');
+  }, []);
+
+  const [ministryRepertoireSearch, setMinistryRepertoireSearch] = useState<string>('');
+  const [ministryNewSongTrigger, setMinistryNewSongTrigger] = useState<number>(0);
+
+  const triggerNewMinistrySong = useCallback(() => {
+    setMinistryNewSongTrigger((prev) => prev + 1);
+    setMinistryActiveView('repertorio');
   }, []);
 
   const [ministrySelectedEvaluationType, setMinistrySelectedEvaluationType] =
@@ -2556,6 +2588,16 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setMinistryEquipmentSearch,
         ministryNewEquipmentTrigger,
         triggerNewMinistryEquipment,
+        ministryScheduleSearch,
+        setMinistryScheduleSearch,
+        ministryNewScheduleTrigger,
+        triggerNewMinistrySchedule,
+        ministryBatchScheduleTrigger,
+        triggerBatchMinistrySchedule,
+        ministryRepertoireSearch,
+        setMinistryRepertoireSearch,
+        ministryNewSongTrigger,
+        triggerNewMinistrySong,
         ministrySelectedEvaluationType,
         setMinistrySelectedEvaluationType,
         ministryNewEvaluationTrigger,
