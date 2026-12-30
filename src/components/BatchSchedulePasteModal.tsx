@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   MinistryMember,
   MinistrySchedule,
@@ -12,13 +13,20 @@ import {
   AlertCircle,
   CalendarDays,
   Check,
+  ChevronDown,
+  ChevronUp,
   ClipboardCopy,
+  Columns3,
   Crown,
+  Download,
   FileSpreadsheet,
+  FileText,
   ListPlus,
   Music,
+  RefreshCw,
   Sparkles,
   Trash2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -30,6 +38,23 @@ interface BatchSchedulePasteModalProps {
   repertoireSongs: RepertoireSong[];
   onImported: (createdSchedules: MinistrySchedule[]) => void;
 }
+
+type ImportMode = 'excel' | 'paste';
+
+type ColumnMappingKey =
+  | 'ignore'
+  | 'date'
+  | 'time'
+  | 'title'
+  | 'minister'
+  | 'status'
+  | 'rehearsal'
+  | 'rehearsalDate'
+  | 'rehearsalTime'
+  | 'assignments'
+  | 'songs'
+  | 'notes'
+  | `role:${string}`;
 
 interface ParsedBatchRow {
   rowKey: string;
@@ -51,19 +76,20 @@ interface ParsedBatchRow {
   };
 }
 
-type ColumnKind =
-  | { type: 'date' }
-  | { type: 'time' }
-  | { type: 'title' }
-  | { type: 'minister' }
-  | { type: 'status' }
-  | { type: 'rehearsal' }
-  | { type: 'rehearsalDate' }
-  | { type: 'rehearsalTime' }
-  | { type: 'assignments' }
-  | { type: 'songs' }
-  | { type: 'notes' }
-  | { type: 'role'; role: string };
+interface ParsedSheetGrid {
+  sheetName: string;
+  matrix: unknown[][];
+  suggestedHeaderRowIndex: number;
+  columnCount: number;
+}
+
+interface LoadedExcelFile {
+  fileName: string;
+  fileSizeBytes: number;
+  sheets: ParsedSheetGrid[];
+}
+
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const WEEKDAYS_PT = [
   'Domingo',
@@ -90,10 +116,84 @@ const SHORT_MONTHS_PT = [
   'DEZ',
 ];
 
+const MONTH_NAME_TO_NUM: Record<string, number> = {
+  jan: 1,
+  janeiro: 1,
+  fev: 2,
+  fevereiro: 2,
+  mar: 3,
+  marco: 3,
+  abr: 4,
+  abril: 4,
+  mai: 5,
+  maio: 5,
+  jun: 6,
+  junho: 6,
+  jul: 7,
+  julho: 7,
+  ago: 8,
+  agosto: 8,
+  set: 9,
+  setembro: 9,
+  out: 10,
+  outubro: 10,
+  nov: 11,
+  novembro: 11,
+  dez: 12,
+  dezembro: 12,
+};
+
 const SCHEDULE_STATUSES: ScheduleStatus[] = [
   'Publicada',
   'Rascunho',
   'Concluída',
+];
+
+const STANDARD_ROLES = [
+  'Vocal',
+  'Violão',
+  'Guitarra',
+  'Baixo',
+  'Teclado',
+  'Bateria',
+  'Sax',
+  'Trompete',
+  'Percussão',
+  'Som / Mesa',
+  'Projeção',
+] as const;
+
+const MAPPING_SELECT_GROUPS: {
+  label: string;
+  options: { value: ColumnMappingKey; label: string }[];
+}[] = [
+  {
+    label: 'Geral',
+    options: [{ value: 'ignore', label: 'Ignorar coluna' }],
+  },
+  {
+    label: 'Dados da Escala',
+    options: [
+      { value: 'date', label: 'Data do culto' },
+      { value: 'time', label: 'Horário do culto' },
+      { value: 'title', label: 'Culto / Evento' },
+      { value: 'minister', label: 'Ministro de louvor' },
+      { value: 'status', label: 'Situação' },
+      { value: 'rehearsal', label: 'Ensaio (Data e Hora)' },
+      { value: 'rehearsalDate', label: 'Data do ensaio' },
+      { value: 'rehearsalTime', label: 'Horário do ensaio' },
+      { value: 'assignments', label: 'Equipe (texto combinado)' },
+      { value: 'songs', label: 'Músicas / Repertório' },
+      { value: 'notes', label: 'Observações' },
+    ],
+  },
+  {
+    label: 'Funções da Equipe (1 coluna por função)',
+    options: STANDARD_ROLES.map((role) => ({
+      value: `role:${role}` as ColumnMappingKey,
+      label: `Função: ${role}`,
+    })),
+  },
 ];
 
 function normalizeText(value: string): string {
@@ -104,70 +204,247 @@ function normalizeText(value: string): string {
     .trim();
 }
 
+function getExcelColumnLetter(index: number): string {
+  let n = index;
+  let letters = '';
+  while (n >= 0) {
+    letters = String.fromCharCode((n % 26) + 65) + letters;
+    n = Math.floor(n / 26) - 1;
+  }
+  return letters;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function canonicalizeRoleName(raw: string): string | null {
-  const n = normalizeText(raw);
+  const n = normalizeText(raw).replace(/\s*#?\d+\s*$/, '').trim();
   if (!n) return null;
-  if (n === 'vocal' || n === 'vocais' || n === 'voz' || n === 'vozes' || n === 'back' || n === 'backing' || n === 'backing vocal' || n === 'cantor' || n === 'cantores') {
+
+  if (
+    n === 'vocal' ||
+    n === 'vocais' ||
+    n === 'voz' ||
+    n === 'vozes' ||
+    n === 'back' ||
+    n === 'backing' ||
+    n === 'backing vocal' ||
+    n === 'back vocal' ||
+    n === 'cantor' ||
+    n === 'cantores' ||
+    n === 'soprano' ||
+    n === 'contralto' ||
+    n === 'tenor' ||
+    n.startsWith('vocal ') ||
+    n.startsWith('voz ') ||
+    n.startsWith('back ')
+  ) {
     return 'Vocal';
   }
-  if (n === 'violao' || n === 'violoes') return 'Violão';
-  if (n === 'guitarra' || n === 'guita') return 'Guitarra';
-  if (n === 'baixo' || n === 'contrabaixo') return 'Baixo';
-  if (n === 'teclado' || n === 'piano' || n === 'keys') return 'Teclado';
-  if (n === 'bateria' || n === 'batera') return 'Bateria';
-  if (n === 'sax' || n === 'saxofone') return 'Sax';
-  if (n === 'trompete' || n === 'metais') return 'Trompete';
-  if (n === 'som' || n === 'mesa' || n === 'som / mesa' || n === 'som/mesa' || n === 'audio' || n === 'tecnico de som' || n === 'mesa de som') {
+  if (n === 'violao' || n === 'violoes' || n.startsWith('violao ')) {
+    return 'Violão';
+  }
+  if (
+    n === 'guitarra' ||
+    n === 'guita' ||
+    n === 'guitarra base' ||
+    n === 'guitarra solo' ||
+    n.startsWith('guitarra ')
+  ) {
+    return 'Guitarra';
+  }
+  if (n === 'baixo' || n === 'contrabaixo' || n === 'bass') {
+    return 'Baixo';
+  }
+  if (
+    n === 'teclado' ||
+    n === 'piano' ||
+    n === 'keys' ||
+    n === 'synth' ||
+    n === 'sintetizador' ||
+    n.startsWith('teclado ')
+  ) {
+    return 'Teclado';
+  }
+  if (n === 'bateria' || n === 'batera' || n === 'drums') {
+    return 'Bateria';
+  }
+  if (n === 'sax' || n === 'saxofone') {
+    return 'Sax';
+  }
+  if (n === 'trompete' || n === 'metais' || n === 'trombone') {
+    return 'Trompete';
+  }
+  if (n === 'percussao' || n === 'cajon' || n === 'percuteria') {
+    return 'Percussão';
+  }
+  if (
+    n === 'som' ||
+    n === 'mesa' ||
+    n === 'som / mesa' ||
+    n === 'som/mesa' ||
+    n === 'audio' ||
+    n === 'tecnico de som' ||
+    n === 'tecnico' ||
+    n === 'mesa de som' ||
+    n === 'sonoplastia'
+  ) {
     return 'Som / Mesa';
   }
-  if (n === 'projecao' || n === 'datashow' || n === 'letras' || n === 'midia' || n === 'telao') {
+  if (
+    n === 'projecao' ||
+    n === 'datashow' ||
+    n === 'letras' ||
+    n === 'midia' ||
+    n === 'telao' ||
+    n === 'slides' ||
+    n === 'transmissao'
+  ) {
     return 'Projeção';
   }
+
   return null;
 }
 
-function mapHeaderToColumnKind(header: string): ColumnKind | null {
+function mapHeaderToMappingKey(header: string): ColumnMappingKey {
   const n = normalizeText(header);
-  if (!n) return null;
+  if (!n) return 'ignore';
 
-  if (n === 'data' || n === 'data do culto' || n === 'dia' || n === 'data culto') {
-    return { type: 'date' };
+  if (
+    n === 'data' ||
+    n === 'data do culto' ||
+    n === 'dia' ||
+    n === 'data culto' ||
+    n === 'data evento' ||
+    n === 'data/hora' ||
+    n === 'data e hora'
+  ) {
+    return 'date';
   }
-  if (n === 'hora' || n === 'horario' || n === 'horario do culto' || n === 'hora culto') {
-    return { type: 'time' };
+  if (
+    n === 'hora' ||
+    n === 'horario' ||
+    n === 'horario do culto' ||
+    n === 'hora culto' ||
+    n === 'hora do culto'
+  ) {
+    return 'time';
   }
-  if (n === 'culto' || n === 'evento' || n === 'titulo' || n === 'culto / evento' || n === 'culto/evento' || n === 'nome') {
-    return { type: 'title' };
+  if (
+    n === 'culto' ||
+    n === 'evento' ||
+    n === 'titulo' ||
+    n === 'culto / evento' ||
+    n === 'culto/evento' ||
+    n === 'nome do culto' ||
+    n === 'programacao' ||
+    n === 'celebracao'
+  ) {
+    return 'title';
   }
-  if (n === 'ministro' || n === 'ministro de louvor' || n === 'dirigente' || n === 'lider') {
-    return { type: 'minister' };
+  if (
+    n === 'ministro' ||
+    n === 'ministro de louvor' ||
+    n === 'dirigente' ||
+    n === 'lider' ||
+    n === 'lider de louvor' ||
+    n === 'ministracao'
+  ) {
+    return 'minister';
   }
   if (n === 'status' || n === 'situacao') {
-    return { type: 'status' };
+    return 'status';
   }
-  if (n === 'ensaio' || n === 'data e hora ensaio') {
-    return { type: 'rehearsal' };
+  if (n === 'ensaio' || n === 'data e hora ensaio' || n === 'ensaio geral') {
+    return 'rehearsal';
   }
   if (n === 'data ensaio' || n === 'data do ensaio') {
-    return { type: 'rehearsalDate' };
+    return 'rehearsalDate';
   }
-  if (n === 'hora ensaio' || n === 'horario ensaio' || n === 'horario do ensaio') {
-    return { type: 'rehearsalTime' };
+  if (
+    n === 'hora ensaio' ||
+    n === 'horario ensaio' ||
+    n === 'horario do ensaio' ||
+    n === 'hora do ensaio'
+  ) {
+    return 'rehearsalTime';
   }
-  if (n === 'equipe' || n === 'integrantes' || n === 'equipe escalada' || n === 'musicos' || n === 'banda') {
-    return { type: 'assignments' };
+  if (
+    n === 'equipe' ||
+    n === 'integrantes' ||
+    n === 'equipe escalada' ||
+    n === 'musicos' ||
+    n === 'banda' ||
+    n === 'escalados'
+  ) {
+    return 'assignments';
   }
-  if (n === 'musicas' || n === 'repertorio' || n === 'louvores' || n === 'cancoes' || n === 'setlist') {
-    return { type: 'songs' };
+  if (
+    n === 'musicas' ||
+    n === 'musica' ||
+    n === 'repertorio' ||
+    n === 'louvores' ||
+    n === 'cancoes' ||
+    n === 'setlist'
+  ) {
+    return 'songs';
   }
-  if (n === 'obs' || n === 'observacao' || n === 'observacoes' || n === 'notas' || n === 'avisos') {
-    return { type: 'notes' };
+  if (
+    n === 'obs' ||
+    n === 'obs.' ||
+    n === 'observacao' ||
+    n === 'observacoes' ||
+    n === 'notas' ||
+    n === 'avisos' ||
+    n === 'detalhes'
+  ) {
+    return 'notes';
   }
 
   const role = canonicalizeRoleName(header);
-  if (role) return { type: 'role', role };
+  if (role) return `role:${role}`;
 
-  return null;
+  return 'ignore';
+}
+
+function parseExcelSerialDate(
+  serial: number
+): { date: string; time: string } | null {
+  if (!Number.isFinite(serial) || serial < 20000 || serial > 100000) {
+    return null;
+  }
+  try {
+    const parsed = XLSX.SSF.parse_date_code(serial);
+    if (!parsed || !parsed.y || !parsed.m || !parsed.d) return null;
+    const date = `${String(parsed.y).padStart(4, '0')}-${String(
+      parsed.m
+    ).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+    const frac = serial - Math.floor(serial);
+    let time = '';
+    if (frac > 0.0005) {
+      time = `${String(parsed.H).padStart(2, '0')}:${String(parsed.M).padStart(
+        2,
+        '0'
+      )}`;
+    }
+    return { date, time };
+  } catch {
+    return null;
+  }
+}
+
+function parseExcelSerialTime(serial: number): string {
+  if (!Number.isFinite(serial)) return '';
+  const frac = serial >= 1 ? serial - Math.floor(serial) : serial;
+  if (frac < 0 || frac >= 1) return '';
+  if (serial >= 1 && frac < 0.0005) return '';
+  const totalMinutes = Math.round(frac * 24 * 60);
+  const hh = Math.floor(totalMinutes / 60) % 24;
+  const mm = totalMinutes % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
 function parseFlexibleDate(raw: string): string | null {
@@ -181,7 +458,10 @@ function parseFlexibleDate(raw: string): string | null {
     const month = Number(isoMatch[2]);
     const day = Number(isoMatch[3]);
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(
+        2,
+        '0'
+      )}`;
     }
   }
 
@@ -193,7 +473,31 @@ function parseFlexibleDate(raw: string): string | null {
     let year = brMatch[3] ? Number(brMatch[3]) : new Date().getFullYear();
     if (year < 100) year += 2000;
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(
+        2,
+        '0'
+      )}`;
+    }
+  }
+
+  // Portuguese text dates like "05 de janeiro de 2026" or "12/jan" or "12 jan 2026"
+  const norm = normalizeText(s);
+  const ptMonthMatch =
+    /\b(\d{1,2})\s*(?:de\s+|[/.-])?\s*([a-z]{3,10})(?:\s*(?:de\s+|[/.-])?\s*(\d{2,4}))?\b/.exec(
+      norm
+    );
+  if (ptMonthMatch) {
+    const day = Number(ptMonthMatch[1]);
+    const month = MONTH_NAME_TO_NUM[ptMonthMatch[2]];
+    let year = ptMonthMatch[3]
+      ? Number(ptMonthMatch[3])
+      : new Date().getFullYear();
+    if (year < 100) year += 2000;
+    if (month && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(
+        2,
+        '0'
+      )}`;
     }
   }
 
@@ -211,11 +515,95 @@ function parseFlexibleTime(raw: string): string {
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
+function parseCellDateAndTime(cell: unknown): { date: string; time: string } {
+  if (cell === null || cell === undefined || cell === '') {
+    return { date: '', time: '' };
+  }
+  if (typeof cell === 'number') {
+    const serial = parseExcelSerialDate(cell);
+    if (serial) return serial;
+    return { date: '', time: '' };
+  }
+  if (cell instanceof Date && !Number.isNaN(cell.getTime())) {
+    const y = cell.getFullYear();
+    const m = cell.getMonth() + 1;
+    const d = cell.getDate();
+    const hh = cell.getHours();
+    const mm = cell.getMinutes();
+    return {
+      date: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+      time:
+        hh > 0 || mm > 0
+          ? `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
+          : '',
+    };
+  }
+  const str = String(cell).trim();
+  return {
+    date: parseFlexibleDate(str) || '',
+    time: parseFlexibleTime(str),
+  };
+}
+
+function parseCellTime(cell: unknown): string {
+  if (cell === null || cell === undefined || cell === '') return '';
+  if (typeof cell === 'number') {
+    if (cell >= 0 && cell < 1) {
+      return parseExcelSerialTime(cell);
+    }
+    if (cell >= 20000 && cell < 100000) {
+      return parseExcelSerialTime(cell);
+    }
+    // Plain hour integer like 19 -> 19:00
+    if (Number.isInteger(cell) && cell >= 0 && cell <= 23) {
+      return `${String(cell).padStart(2, '0')}:00`;
+    }
+    return '';
+  }
+  if (cell instanceof Date && !Number.isNaN(cell.getTime())) {
+    return `${String(cell.getHours()).padStart(2, '0')}:${String(
+      cell.getMinutes()
+    ).padStart(2, '0')}`;
+  }
+  return parseFlexibleTime(String(cell));
+}
+
+function cellToDisplayString(cell: unknown): string {
+  if (cell === null || cell === undefined || cell === '') return '';
+  if (typeof cell === 'number') {
+    if (cell > 20000 && cell < 100000) {
+      const parsed = parseExcelSerialDate(cell);
+      if (parsed) {
+        const [y, m, d] = parsed.date.split('-');
+        return parsed.time
+          ? `${d}/${m}/${y} ${parsed.time}`
+          : `${d}/${m}/${y}`;
+      }
+    }
+    if (cell > 0 && cell < 1) {
+      const t = parseExcelSerialTime(cell);
+      if (t) return t;
+    }
+    return String(cell);
+  }
+  if (cell instanceof Date && !Number.isNaN(cell.getTime())) {
+    const d = String(cell.getDate()).padStart(2, '0');
+    const m = String(cell.getMonth() + 1).padStart(2, '0');
+    const y = cell.getFullYear();
+    return `${d}/${m}/${y}`;
+  }
+  return String(cell).trim();
+}
+
 function parseStatusValue(raw: string, fallback: ScheduleStatus): ScheduleStatus {
   const n = normalizeText(raw);
   if (!n) return fallback;
   if (n.includes('rascunho') || n.includes('pendente')) return 'Rascunho';
-  if (n.includes('concluid') || n.includes('finaliz') || n.includes('realizada')) {
+  if (
+    n.includes('concluid') ||
+    n.includes('finaliz') ||
+    n.includes('realizada')
+  ) {
     return 'Concluída';
   }
   if (n.includes('public') || n.includes('confirm')) return 'Publicada';
@@ -252,9 +640,19 @@ function parseRoleColumnCell(
   members: MinistryMember[]
 ): ScheduleAssignment[] {
   const cell = rawCell.trim();
-  if (!cell || cell === '-' || normalizeText(cell) === 'nenhum') return [];
+  const norm = normalizeText(cell);
+  if (
+    !cell ||
+    cell === '-' ||
+    cell === '—' ||
+    norm === 'nenhum' ||
+    norm === 'n/a' ||
+    norm === 'sem'
+  ) {
+    return [];
+  }
   const names = cell
-    .split(/[,/+&]+/)
+    .split(/[,/+&\n;]+/)
     .map((part) => part.trim())
     .filter(Boolean);
 
@@ -275,9 +673,8 @@ function parseAssignmentsBlock(
   const cell = rawCell.trim();
   if (!cell) return [];
 
-  // Split segments like "Vocal: Maria, Pedro / Violão: Lucas | Bateria: Carlos"
   const segments = cell
-    .split(/[|/\n]+/)
+    .split(/[|/\n;]+/)
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -294,7 +691,6 @@ function parseAssignmentsBlock(
         results.push(...parseRoleColumnCell(canonicalRole, peoplePart, members));
       }
     } else {
-      // No role specified: try matching member's first primary role or default to Vocal
       const people = seg
         .split(/[,+&]+/)
         .map((p) => p.trim())
@@ -324,20 +720,19 @@ function parseSongsBlock(
   repertoireSongs: RepertoireSong[]
 ): ScheduleSongItem[] {
   const cell = rawCell.trim();
-  if (!cell) return [];
+  if (!cell || cell === '-' || cell === '—') return [];
 
   const parts = cell
-    .split(/[,/|]+/)
+    .split(/[,/|\n;]+/)
     .map((p) => p.trim())
     .filter(Boolean);
 
   const results: ScheduleSongItem[] = [];
 
   for (const part of parts) {
-    let rawTitle = part;
+    let rawTitle = part.replace(/^\d+[.)\-]\s*/, '').trim();
     let keyOverride = '';
 
-    // Extract key in parentheses: "Bondade de Deus (G)" or "(C#m)"
     const parenMatch = /^(.*?)\s*\(\s*([A-Ga-g][#b]?m?)\s*\)\s*$/.exec(
       rawTitle
     );
@@ -345,7 +740,6 @@ function parseSongsBlock(
       rawTitle = parenMatch[1].trim();
       keyOverride = parenMatch[2].trim();
     } else {
-      // Extract trailing "- G" or "tom G"
       const dashKeyMatch =
         /^(.*?)(?:\s*-\s*|\s+tom\s+)([A-Ga-g][#b]?m?)\s*$/i.exec(rawTitle);
       if (dashKeyMatch && dashKeyMatch[1].trim().length > 1) {
@@ -407,13 +801,372 @@ function formatDateChip(isoDate: string): { day: string; monthShort: string } {
   };
 }
 
+function isRowEmpty(row: unknown[]): boolean {
+  return !row.some((cell) => {
+    if (cell === null || cell === undefined) return false;
+    return String(cell).trim().length > 0;
+  });
+}
+
+function detectSuggestedHeaderRow(matrix: unknown[][]): number {
+  let bestRowIdx = -1;
+  let bestScore = 0;
+
+  const limit = Math.min(matrix.length, 12);
+  for (let r = 0; r < limit; r += 1) {
+    const row = matrix[r];
+    if (!row || isRowEmpty(row)) continue;
+
+    // Skip rows that already look like data rows containing dates
+    const hasDateValue = row.some((cell) => {
+      if (typeof cell === 'number' && cell > 20000 && cell < 100000) return true;
+      if (cell instanceof Date) return true;
+      if (typeof cell === 'string' && parseFlexibleDate(cell)) return true;
+      return false;
+    });
+    if (hasDateValue) continue;
+
+    let score = 0;
+    for (const cell of row) {
+      if (typeof cell !== 'string') continue;
+      const mapped = mapHeaderToMappingKey(cell);
+      if (mapped !== 'ignore') score += 1;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestRowIdx = r;
+    }
+  }
+
+  if (bestScore >= 2) return bestRowIdx;
+
+  // Fallback: if first non-empty row has multiple non-date text strings, assume it is the header
+  for (let r = 0; r < Math.min(matrix.length, 5); r += 1) {
+    const row = matrix[r];
+    if (!row || isRowEmpty(row)) continue;
+    const hasDateValue = row.some((cell) => {
+      if (typeof cell === 'number' && cell > 20000 && cell < 100000) return true;
+      if (typeof cell === 'string' && parseFlexibleDate(cell)) return true;
+      return false;
+    });
+    const textCells = row.filter(
+      (c) => typeof c === 'string' && c.trim().length > 0
+    ).length;
+    if (!hasDateValue && textCells >= 2) {
+      return r;
+    }
+    break;
+  }
+
+  return -1;
+}
+
+function inferColumnMappings(
+  matrix: unknown[][],
+  headerRowIndex: number,
+  columnCount: number
+): ColumnMappingKey[] {
+  const mappings: ColumnMappingKey[] = Array.from(
+    { length: columnCount },
+    () => 'ignore'
+  );
+
+  if (headerRowIndex >= 0 && matrix[headerRowIndex]) {
+    const headerRow = matrix[headerRowIndex];
+    for (let c = 0; c < columnCount; c += 1) {
+      const label = cellToDisplayString(headerRow[c]);
+      mappings[c] = mapHeaderToMappingKey(label);
+    }
+    return mappings;
+  }
+
+  // No header row: infer from data types in the first few rows
+  const sampleRows = matrix
+    .filter((row) => !isRowEmpty(row))
+    .slice(0, 8);
+  const used = new Set<ColumnMappingKey>();
+
+  for (let c = 0; c < columnCount; c += 1) {
+    const values = sampleRows.map((r) => r[c]).filter((v) => v !== '' && v !== null && v !== undefined);
+    if (values.length === 0) continue;
+
+    const dateHits = values.filter((v) => Boolean(parseCellDateAndTime(v).date)).length;
+    const timeHits = values.filter(
+      (v) => !parseCellDateAndTime(v).date && Boolean(parseCellTime(v))
+    ).length;
+
+    if (dateHits >= Math.ceil(values.length * 0.5) && !used.has('date')) {
+      mappings[c] = 'date';
+      used.add('date');
+      continue;
+    }
+    if (timeHits >= Math.ceil(values.length * 0.5) && !used.has('time')) {
+      mappings[c] = 'time';
+      used.add('time');
+      continue;
+    }
+  }
+
+  // Fill remaining positional defaults after date/time
+  const fallbackOrder: ColumnMappingKey[] = [
+    'title',
+    'minister',
+    'assignments',
+    'songs',
+    'rehearsal',
+    'notes',
+  ];
+  let orderIdx = 0;
+  for (let c = 0; c < columnCount; c += 1) {
+    if (mappings[c] !== 'ignore') continue;
+    while (orderIdx < fallbackOrder.length && used.has(fallbackOrder[orderIdx])) {
+      orderIdx += 1;
+    }
+    if (orderIdx < fallbackOrder.length) {
+      mappings[c] = fallbackOrder[orderIdx];
+      used.add(fallbackOrder[orderIdx]);
+      orderIdx += 1;
+    }
+  }
+
+  return mappings;
+}
+
+function parseExcelWorkbook(file: File, buffer: ArrayBuffer): LoadedExcelFile {
+  const workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
+  const sheets: ParsedSheetGrid[] = [];
+
+  for (const sheetName of workbook.SheetNames) {
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) continue;
+
+    const rawMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+      header: 1,
+      raw: true,
+      defval: '',
+    });
+
+    // Normalize row lengths & clone so we can safely expand vertical merged cells
+    let columnCount = 0;
+    for (const row of rawMatrix) {
+      if (Array.isArray(row) && row.length > columnCount) {
+        columnCount = row.length;
+      }
+    }
+
+    if (columnCount === 0 || rawMatrix.length === 0) continue;
+
+    const matrix: unknown[][] = rawMatrix.map((row) => {
+      const padded = new Array<unknown>(columnCount).fill('');
+      if (Array.isArray(row)) {
+        for (let c = 0; c < row.length; c += 1) {
+          padded[c] = row[c] ?? '';
+        }
+      }
+      return padded;
+    });
+
+    // Propagate vertical single-column merges (e.g. merged Date cell across Morning & Evening services)
+    const merges = sheet['!merges'] || [];
+    for (const merge of merges) {
+      if (merge.s.c === merge.e.c && merge.e.r > merge.s.r) {
+        const topVal = matrix[merge.s.r]?.[merge.s.c];
+        if (topVal !== undefined && topVal !== null && String(topVal).trim() !== '') {
+          for (let r = merge.s.r + 1; r <= merge.e.r && r < matrix.length; r += 1) {
+            if (!String(matrix[r][merge.s.c] ?? '').trim()) {
+              matrix[r][merge.s.c] = topVal;
+            }
+          }
+        }
+      }
+    }
+
+    // Trim completely empty trailing columns
+    while (columnCount > 0) {
+      const colHasData = matrix.some(
+        (row) => String(row[columnCount - 1] ?? '').trim().length > 0
+      );
+      if (colHasData) break;
+      columnCount -= 1;
+    }
+
+    if (columnCount === 0) continue;
+    const trimmedMatrix = matrix.map((row) => row.slice(0, columnCount));
+    const suggestedHeaderRowIndex = detectSuggestedHeaderRow(trimmedMatrix);
+
+    sheets.push({
+      sheetName,
+      matrix: trimmedMatrix,
+      suggestedHeaderRowIndex,
+      columnCount,
+    });
+  }
+
+  return {
+    fileName: file.name,
+    fileSizeBytes: file.size,
+    sheets,
+  };
+}
+
+function buildRowsFromMappedMatrix(
+  matrix: unknown[][],
+  headerRowIndex: number,
+  columnMappings: ColumnMappingKey[],
+  defaultStatus: ScheduleStatus,
+  members: MinistryMember[],
+  repertoireSongs: RepertoireSong[]
+): ParsedBatchRow[] {
+  const startIdx = headerRowIndex >= 0 ? headerRowIndex + 1 : 0;
+  const rows: ParsedBatchRow[] = [];
+
+  for (let r = startIdx; r < matrix.length; r += 1) {
+    const rawRow = matrix[r];
+    if (!rawRow || isRowEmpty(rawRow)) continue;
+
+    let date = '';
+    let time = '';
+    let title = '';
+    let ministerRaw = '';
+    let statusRaw = '';
+    let rehearsalDate = '';
+    let rehearsalTime = '';
+    let notes = '';
+    const assignments: ScheduleAssignment[] = [];
+    const songs: ScheduleSongItem[] = [];
+
+    for (let c = 0; c < columnMappings.length; c += 1) {
+      const mapping = columnMappings[c];
+      if (!mapping || mapping === 'ignore') continue;
+      const cell = rawRow[c];
+      if (cell === null || cell === undefined || String(cell).trim() === '') {
+        continue;
+      }
+
+      if (mapping === 'date') {
+        const parsed = parseCellDateAndTime(cell);
+        if (parsed.date) date = parsed.date;
+        if (!time && parsed.time) time = parsed.time;
+      } else if (mapping === 'time') {
+        const parsedTime = parseCellTime(cell);
+        if (parsedTime) time = parsedTime;
+      } else if (mapping === 'title') {
+        title = cellToDisplayString(cell);
+      } else if (mapping === 'minister') {
+        ministerRaw = cellToDisplayString(cell);
+      } else if (mapping === 'status') {
+        statusRaw = cellToDisplayString(cell);
+      } else if (mapping === 'rehearsal') {
+        const parsed = parseCellDateAndTime(cell);
+        const parsedTime = parsed.time || parseCellTime(cell);
+        if (parsed.date) rehearsalDate = parsed.date;
+        if (parsedTime) rehearsalTime = parsedTime;
+      } else if (mapping === 'rehearsalDate') {
+        const parsed = parseCellDateAndTime(cell);
+        if (parsed.date) rehearsalDate = parsed.date;
+      } else if (mapping === 'rehearsalTime') {
+        const parsedTime = parseCellTime(cell);
+        if (parsedTime) rehearsalTime = parsedTime;
+      } else if (mapping === 'assignments') {
+        assignments.push(
+          ...parseAssignmentsBlock(cellToDisplayString(cell), members)
+        );
+      } else if (mapping === 'songs') {
+        songs.push(
+          ...parseSongsBlock(cellToDisplayString(cell), repertoireSongs)
+        );
+      } else if (mapping === 'notes') {
+        const txt = cellToDisplayString(cell);
+        if (txt) notes = notes ? `${notes}\n${txt}` : txt;
+      } else if (mapping.startsWith('role:')) {
+        const role = mapping.slice(5);
+        assignments.push(
+          ...parseRoleColumnCell(role, cellToDisplayString(cell), members)
+        );
+      }
+    }
+
+    const rawLineSummary = rawRow
+      .map((cell) => cellToDisplayString(cell))
+      .filter(Boolean)
+      .join(' | ');
+
+    if (!date) {
+      rows.push({
+        rowKey: `excel-row-${r + 1}`,
+        lineNumber: r + 1,
+        rawLine: rawLineSummary,
+        error:
+          'Data não encontrada nesta linha (verifique se a coluna "Data do culto" está mapeada corretamente).',
+      });
+      continue;
+    }
+
+    const finalTitle = (title.trim() || getDefaultTitleForDate(date)).slice(
+      0,
+      200
+    );
+    const matchedMinister = ministerRaw
+      ? matchMemberByName(ministerRaw, members)
+      : { memberName: '' };
+
+    const dedupAssignments: ScheduleAssignment[] = [];
+    for (const a of assignments) {
+      if (!a.memberName) continue;
+      const exists = dedupAssignments.some(
+        (d) =>
+          d.role === a.role &&
+          normalizeText(d.memberName) === normalizeText(a.memberName)
+      );
+      if (!exists && dedupAssignments.length < 30) {
+        dedupAssignments.push(a);
+      }
+    }
+
+    rows.push({
+      rowKey: `excel-row-${r + 1}`,
+      lineNumber: r + 1,
+      rawLine: rawLineSummary,
+      schedule: {
+        title: finalTitle,
+        date: date.slice(0, 20),
+        ...(time ? { time: time.slice(0, 10) } : {}),
+        ...(rehearsalDate ? { rehearsalDate: rehearsalDate.slice(0, 20) } : {}),
+        ...(rehearsalTime ? { rehearsalTime: rehearsalTime.slice(0, 10) } : {}),
+        status: parseStatusValue(statusRaw, defaultStatus),
+        ...(matchedMinister.memberId
+          ? { ministerId: matchedMinister.memberId.slice(0, 128) }
+          : {}),
+        ...(matchedMinister.memberName
+          ? { ministerName: matchedMinister.memberName.slice(0, 150) }
+          : {}),
+        assignments: dedupAssignments,
+        songs: songs.slice(0, 25),
+        ...(notes.trim() ? { notes: notes.trim().slice(0, 1500) } : {}),
+      },
+    });
+  }
+
+  return rows;
+}
+
 function detectDelimiter(lines: string[]): '\t' | ';' | '|' {
   const sample = lines.slice(0, 5);
-  const tabScore = sample.reduce((acc, l) => acc + (l.split('\t').length - 1), 0);
+  const tabScore = sample.reduce(
+    (acc, l) => acc + (l.split('\t').length - 1),
+    0
+  );
   if (tabScore > 0) return '\t';
-  const semiScore = sample.reduce((acc, l) => acc + (l.split(';').length - 1), 0);
+  const semiScore = sample.reduce(
+    (acc, l) => acc + (l.split(';').length - 1),
+    0
+  );
   if (semiScore > 0) return ';';
-  const pipeScore = sample.reduce((acc, l) => acc + (l.split('|').length - 1), 0);
+  const pipeScore = sample.reduce(
+    (acc, l) => acc + (l.split('|').length - 1),
+    0
+  );
   if (pipeScore > 0) return '|';
   return ';';
 }
@@ -434,159 +1187,106 @@ function parseBatchScheduleText(
   }
 
   const delimiter = detectDelimiter(rawLines.map((l) => l.text));
-
-  // Check whether line 0 is a header row
   const firstCols = rawLines[0].text.split(delimiter).map((c) => c.trim());
-  const mappedHeader = firstCols.map(mapHeaderToColumnKind);
-  const recognizedHeaders = mappedHeader.filter(Boolean).length;
+  const mappedHeader = firstCols.map(mapHeaderToMappingKey);
+  const recognizedHeaders = mappedHeader.filter((k) => k !== 'ignore').length;
   const hasHeaderRow =
     recognizedHeaders >= 2 &&
     !parseFlexibleDate(firstCols[0] || '') &&
     !parseFlexibleDate(firstCols[1] || '');
 
-  const dataLines = hasHeaderRow ? rawLines.slice(1) : rawLines;
+  if (hasHeaderRow) {
+    const matrix: unknown[][] = rawLines.map((l) =>
+      l.text.split(delimiter).map((c) => c.trim())
+    );
+    return {
+      rows: buildRowsFromMappedMatrix(
+        matrix,
+        0,
+        mappedHeader,
+        defaultStatus,
+        members,
+        repertoireSongs
+      ),
+      detectedHeaderColumns: true,
+    };
+  }
+
   const rows: ParsedBatchRow[] = [];
 
-  for (const lineItem of dataLines) {
+  for (const lineItem of rawLines) {
     const cols = lineItem.text.split(delimiter).map((c) => c.trim());
     let date = '';
     let time = '';
     let title = '';
     let ministerRaw = '';
-    let statusRaw = '';
     let rehearsalDate = '';
     let rehearsalTime = '';
     let notes = '';
     const assignments: ScheduleAssignment[] = [];
     const songs: ScheduleSongItem[] = [];
 
-    if (hasHeaderRow) {
-      cols.forEach((cell, cIdx) => {
-        if (!cell) return;
-        const kind = mappedHeader[cIdx];
-        if (!kind) return;
+    let cursor = 0;
+    const c0Date = parseFlexibleDate(cols[0] || '');
+    const c1Date = parseFlexibleDate(cols[1] || '');
 
-        switch (kind.type) {
-          case 'date': {
-            const parsed = parseFlexibleDate(cell);
-            if (parsed) date = parsed;
-            const embeddedTime = parseFlexibleTime(cell);
-            if (!time && embeddedTime) time = embeddedTime;
-            break;
-          }
-          case 'time': {
-            const parsed = parseFlexibleTime(cell);
-            if (parsed) time = parsed;
-            break;
-          }
-          case 'title':
-            title = cell;
-            break;
-          case 'minister':
-            ministerRaw = cell;
-            break;
-          case 'status':
-            statusRaw = cell;
-            break;
-          case 'rehearsal': {
-            const rDate = parseFlexibleDate(cell);
-            const rTime = parseFlexibleTime(cell);
-            if (rDate) rehearsalDate = rDate;
-            if (rTime) rehearsalTime = rTime;
-            break;
-          }
-          case 'rehearsalDate': {
-            const rDate = parseFlexibleDate(cell);
-            if (rDate) rehearsalDate = rDate;
-            break;
-          }
-          case 'rehearsalTime': {
-            const rTime = parseFlexibleTime(cell);
-            if (rTime) rehearsalTime = rTime;
-            break;
-          }
-          case 'assignments':
-            assignments.push(...parseAssignmentsBlock(cell, members));
-            break;
-          case 'songs':
-            songs.push(...parseSongsBlock(cell, repertoireSongs));
-            break;
-          case 'notes':
-            notes = notes ? `${notes}\n${cell}` : cell;
-            break;
-          case 'role':
-            assignments.push(...parseRoleColumnCell(kind.role, cell, members));
-            break;
-        }
-      });
-    } else {
-      // Positional format:
-      // Data ; Horário ; Culto ; Ministro ; Equipe ; Músicas ; Ensaio ; Observações
-      // Smartly tolerates swapped Date/Title or omitted Horário
-      let cursor = 0;
+    if (c0Date) {
+      date = c0Date;
+      const embeddedTime = parseFlexibleTime(cols[0] || '');
+      if (embeddedTime) time = embeddedTime;
+      cursor = 1;
 
-      const c0Date = parseFlexibleDate(cols[0] || '');
-      const c1Date = parseFlexibleDate(cols[1] || '');
-
-      if (c0Date) {
-        date = c0Date;
-        const embeddedTime = parseFlexibleTime(cols[0] || '');
-        if (embeddedTime) time = embeddedTime;
-        cursor = 1;
-
-        const nextTime = parseFlexibleTime(cols[cursor] || '');
-        if (nextTime && (cols[cursor] || '').length <= 8) {
-          time = nextTime;
-          cursor += 1;
-        }
-        title = cols[cursor] || '';
+      const nextTime = parseFlexibleTime(cols[cursor] || '');
+      if (nextTime && (cols[cursor] || '').length <= 8) {
+        time = nextTime;
         cursor += 1;
-      } else if (c1Date) {
-        title = cols[0] || '';
-        date = c1Date;
-        const embeddedTime = parseFlexibleTime(cols[1] || '');
-        if (embeddedTime) time = embeddedTime;
-        cursor = 2;
+      }
+      title = cols[cursor] || '';
+      cursor += 1;
+    } else if (c1Date) {
+      title = cols[0] || '';
+      date = c1Date;
+      const embeddedTime = parseFlexibleTime(cols[1] || '');
+      if (embeddedTime) time = embeddedTime;
+      cursor = 2;
 
-        const nextTime = parseFlexibleTime(cols[cursor] || '');
-        if (nextTime && (cols[cursor] || '').length <= 8) {
-          time = nextTime;
-          cursor += 1;
-        }
-      } else {
-        // Fallback: try to find a date anywhere in the line
-        const dateIdx = cols.findIndex((c) => Boolean(parseFlexibleDate(c)));
-        if (dateIdx >= 0) {
-          date = parseFlexibleDate(cols[dateIdx]) || '';
-          title = cols[0] && dateIdx !== 0 ? cols[0] : '';
-          cursor = dateIdx + 1;
-        }
+      const nextTime = parseFlexibleTime(cols[cursor] || '');
+      if (nextTime && (cols[cursor] || '').length <= 8) {
+        time = nextTime;
+        cursor += 1;
       }
+    } else {
+      const dateIdx = cols.findIndex((c) => Boolean(parseFlexibleDate(c)));
+      if (dateIdx >= 0) {
+        date = parseFlexibleDate(cols[dateIdx]) || '';
+        title = cols[0] && dateIdx !== 0 ? cols[0] : '';
+        cursor = dateIdx + 1;
+      }
+    }
 
-      ministerRaw = cols[cursor] || '';
-      const equipeRaw = cols[cursor + 1] || '';
-      const musicasRaw = cols[cursor + 2] || '';
-      const ensaioRaw = cols[cursor + 3] || '';
-      const obsRaw = cols[cursor + 4] || '';
+    ministerRaw = cols[cursor] || '';
+    const equipeRaw = cols[cursor + 1] || '';
+    const musicasRaw = cols[cursor + 2] || '';
+    const ensaioRaw = cols[cursor + 3] || '';
+    const obsRaw = cols[cursor + 4] || '';
 
-      if (equipeRaw) {
-        assignments.push(...parseAssignmentsBlock(equipeRaw, members));
+    if (equipeRaw) {
+      assignments.push(...parseAssignmentsBlock(equipeRaw, members));
+    }
+    if (musicasRaw) {
+      songs.push(...parseSongsBlock(musicasRaw, repertoireSongs));
+    }
+    if (ensaioRaw) {
+      const rDate = parseFlexibleDate(ensaioRaw);
+      const rTime = parseFlexibleTime(ensaioRaw);
+      if (rDate) rehearsalDate = rDate;
+      if (rTime) rehearsalTime = rTime;
+      if (!rDate && !rTime) {
+        notes = ensaioRaw;
       }
-      if (musicasRaw) {
-        songs.push(...parseSongsBlock(musicasRaw, repertoireSongs));
-      }
-      if (ensaioRaw) {
-        const rDate = parseFlexibleDate(ensaioRaw);
-        const rTime = parseFlexibleTime(ensaioRaw);
-        if (rDate) rehearsalDate = rDate;
-        if (rTime) rehearsalTime = rTime;
-        if (!rDate && !rTime) {
-          notes = ensaioRaw;
-        }
-      }
-      if (obsRaw) {
-        notes = notes ? `${notes}\n${obsRaw}` : obsRaw;
-      }
+    }
+    if (obsRaw) {
+      notes = notes ? `${notes}\n${obsRaw}` : obsRaw;
     }
 
     if (!date) {
@@ -607,7 +1307,6 @@ function parseBatchScheduleText(
       ? matchMemberByName(ministerRaw, members)
       : { memberName: '' };
 
-    // Deduplicate assignments within the same schedule
     const dedupAssignments: ScheduleAssignment[] = [];
     for (const a of assignments) {
       if (!a.memberName) continue;
@@ -631,7 +1330,7 @@ function parseBatchScheduleText(
         ...(time ? { time: time.slice(0, 10) } : {}),
         ...(rehearsalDate ? { rehearsalDate: rehearsalDate.slice(0, 20) } : {}),
         ...(rehearsalTime ? { rehearsalTime: rehearsalTime.slice(0, 10) } : {}),
-        status: parseStatusValue(statusRaw, defaultStatus),
+        status: defaultStatus,
         ...(matchedMinister.memberId
           ? { ministerId: matchedMinister.memberId.slice(0, 128) }
           : {}),
@@ -645,7 +1344,86 @@ function parseBatchScheduleText(
     });
   }
 
-  return { rows, detectedHeaderColumns: hasHeaderRow };
+  return { rows, detectedHeaderColumns: false };
+}
+
+function downloadExcelTemplate() {
+  const rows = [
+    [
+      'Data',
+      'Horário',
+      'Culto',
+      'Ministro',
+      'Vocal',
+      'Violão',
+      'Guitarra',
+      'Baixo',
+      'Teclado',
+      'Bateria',
+      'Som / Mesa',
+      'Projeção',
+      'Músicas',
+      'Ensaio',
+      'Observações',
+    ],
+    [
+      '05/01/2026',
+      '19:00',
+      'Culto de Domingo — Noite',
+      'João',
+      'Maria, Ana',
+      'Lucas',
+      'Mateus',
+      'Marcos',
+      'Pedro',
+      'Carlos',
+      'Rafael',
+      'Bianca',
+      'Bondade de Deus (G), Santo Pra Sempre (A)',
+      '03/01/2026 19:30',
+      'Passagem de som 18h',
+    ],
+    [
+      '08/01/2026',
+      '19:30',
+      'Culto de Quarta',
+      'Maria',
+      'Ana',
+      'João',
+      '',
+      'Marcos',
+      'Pedro',
+      '',
+      'Rafael',
+      '',
+      'Quão Grande é o Meu Deus (A), A Ele a Glória (Em)',
+      '',
+      'Culto de oração',
+    ],
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [
+    { wch: 13 },
+    { wch: 9 },
+    { wch: 26 },
+    { wch: 15 },
+    { wch: 18 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 38 },
+    { wch: 18 },
+    { wch: 26 },
+  ];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Escalas');
+  XLSX.writeFile(wb, 'modelo-escalas-louvor.xlsx');
 }
 
 const SAMPLE_LINES = [
@@ -674,20 +1452,46 @@ const SPREADSHEET_HEADER_TSV = [
 export const BatchSchedulePasteModal: React.FC<
   BatchSchedulePasteModalProps
 > = ({ isOpen, onClose, members, repertoireSongs, onImported }) => {
-  const [rawText, setRawText] = useState('');
+  const [mode, setMode] = useState<ImportMode>('excel');
   const [defaultStatus, setDefaultStatus] =
     useState<ScheduleStatus>('Publicada');
   const [excludedKeys, setExcludedKeys] = useState<Record<string, boolean>>({});
   const [isImporting, setIsImporting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+
+  // Excel mode state
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isReadingFile, setIsReadingFile] = useState(false);
+  const [loadedExcel, setLoadedExcel] = useState<LoadedExcelFile | null>(null);
+  const [selectedSheetIndex, setSelectedSheetIndex] = useState(0);
+  const [headerRowIndex, setHeaderRowIndex] = useState<number>(0);
+  const [columnMappings, setColumnMappings] = useState<ColumnMappingKey[]>([]);
+  const [isMapperExpanded, setIsMapperExpanded] = useState(true);
+
+  // Text paste mode state
+  const [rawText, setRawText] = useState('');
   const [copiedHeader, setCopiedHeader] = useState(false);
+
+  const resetAllState = () => {
+    setMode('excel');
+    setRawText('');
+    setLoadedExcel(null);
+    setSelectedSheetIndex(0);
+    setHeaderRowIndex(0);
+    setColumnMappings([]);
+    setIsMapperExpanded(true);
+    setExcludedKeys({});
+    setErrorText(null);
+    setCopiedHeader(false);
+    setIsDragging(false);
+    setIsReadingFile(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   useEffect(() => {
     if (!isOpen) {
-      setRawText('');
-      setExcludedKeys({});
-      setErrorText(null);
-      setCopiedHeader(false);
+      resetAllState();
       return;
     }
 
@@ -701,15 +1505,111 @@ export const BatchSchedulePasteModal: React.FC<
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isImporting, onClose]);
 
-  const parsed = useMemo(
+  const activeSheet = loadedExcel?.sheets[selectedSheetIndex] || null;
+
+  const applySheetSelection = (
+    sheet: ParsedSheetGrid,
+    customHeaderRow?: number
+  ) => {
+    const nextHeaderRow =
+      customHeaderRow !== undefined
+        ? customHeaderRow
+        : sheet.suggestedHeaderRowIndex;
+    setHeaderRowIndex(nextHeaderRow);
+    setColumnMappings(
+      inferColumnMappings(sheet.matrix, nextHeaderRow, sheet.columnCount)
+    );
+    setExcludedKeys({});
+  };
+
+  const handleSelectExcelFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    setErrorText(null);
+
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (!['xlsx', 'xls', 'csv', 'ods'].includes(ext)) {
+      setErrorText(
+        'Formato não suportado. Envie um arquivo Excel (.xlsx, .xls, .csv ou .ods).'
+      );
+      return;
+    }
+
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setErrorText(
+        'O arquivo excede o limite de 5 MB. Envie uma planilha menor.'
+      );
+      return;
+    }
+
+    setIsReadingFile(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      const parsed = parseExcelWorkbook(file, buffer);
+      if (parsed.sheets.length === 0) {
+        setErrorText(
+          'A planilha está vazia ou não contém colunas com dados legíveis.'
+        );
+        setLoadedExcel(null);
+        return;
+      }
+
+      setLoadedExcel(parsed);
+      setSelectedSheetIndex(0);
+      applySheetSelection(parsed.sheets[0]);
+      setIsMapperExpanded(true);
+    } catch {
+      setErrorText(
+        'Não foi possível ler esta planilha. Verifique se o arquivo não está corrompido ou protegido por senha.'
+      );
+    } finally {
+      setIsReadingFile(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleSheetChange = (nextIdx: number) => {
+    if (!loadedExcel) return;
+    const sheet = loadedExcel.sheets[nextIdx];
+    if (!sheet) return;
+    setSelectedSheetIndex(nextIdx);
+    applySheetSelection(sheet);
+  };
+
+  const handleHeaderRowChange = (nextHeaderRow: number) => {
+    if (!activeSheet) return;
+    applySheetSelection(activeSheet, nextHeaderRow);
+  };
+
+  const excelRows = useMemo(() => {
+    if (!activeSheet) return [];
+    return buildRowsFromMappedMatrix(
+      activeSheet.matrix,
+      headerRowIndex,
+      columnMappings,
+      defaultStatus,
+      members,
+      repertoireSongs
+    );
+  }, [
+    activeSheet,
+    headerRowIndex,
+    columnMappings,
+    defaultStatus,
+    members,
+    repertoireSongs,
+  ]);
+
+  const pasteParsed = useMemo(
     () =>
       parseBatchScheduleText(rawText, defaultStatus, members, repertoireSongs),
     [rawText, defaultStatus, members, repertoireSongs]
   );
 
+  const activeRows = mode === 'excel' ? excelRows : pasteParsed.rows;
+
   const visibleRows = useMemo(
-    () => parsed.rows.filter((r) => !excludedKeys[r.rowKey]),
-    [parsed.rows, excludedKeys]
+    () => activeRows.filter((r) => !excludedKeys[r.rowKey]),
+    [activeRows, excludedKeys]
   );
 
   const validRows = useMemo(
@@ -721,6 +1621,70 @@ export const BatchSchedulePasteModal: React.FC<
     () => visibleRows.filter((r) => Boolean(r.error)),
     [visibleRows]
   );
+
+  const mappedColumnsCount = useMemo(
+    () => columnMappings.filter((m) => m !== 'ignore').length,
+    [columnMappings]
+  );
+
+  const hasDateColumnMapped = useMemo(
+    () => columnMappings.includes('date'),
+    [columnMappings]
+  );
+
+  const columnPreviews = useMemo(() => {
+    if (!activeSheet) return [];
+    const startRow = headerRowIndex >= 0 ? headerRowIndex + 1 : 0;
+
+    return Array.from({ length: activeSheet.columnCount }, (_, colIdx) => {
+      const headerLabel =
+        headerRowIndex >= 0
+          ? cellToDisplayString(activeSheet.matrix[headerRowIndex]?.[colIdx])
+          : '';
+      let sampleValue = '';
+      for (
+        let r = startRow;
+        r < Math.min(activeSheet.matrix.length, startRow + 15);
+        r += 1
+      ) {
+        const txt = cellToDisplayString(activeSheet.matrix[r]?.[colIdx]);
+        if (txt) {
+          sampleValue = txt;
+          break;
+        }
+      }
+
+      return {
+        colIdx,
+        colLetter: getExcelColumnLetter(colIdx),
+        headerLabel: headerLabel || `Coluna ${getExcelColumnLetter(colIdx)}`,
+        sampleValue,
+        mapping: columnMappings[colIdx] || 'ignore',
+      };
+    });
+  }, [activeSheet, headerRowIndex, columnMappings]);
+
+  const headerRowOptions = useMemo(() => {
+    if (!activeSheet) return [];
+    const opts: { value: number; label: string }[] = [
+      { value: -1, label: 'Sem cabeçalho (dados já na Linha 1)' },
+    ];
+    const maxCheck = Math.min(activeSheet.matrix.length, 8);
+    for (let r = 0; r < maxCheck; r += 1) {
+      const row = activeSheet.matrix[r];
+      if (!row || isRowEmpty(row)) continue;
+      const preview = row
+        .map((c) => cellToDisplayString(c))
+        .filter(Boolean)
+        .slice(0, 3)
+        .join(', ');
+      opts.push({
+        value: r,
+        label: `Linha ${r + 1}${preview ? ` (${preview.slice(0, 34)})` : ''}`,
+      });
+    }
+    return opts;
+  }, [activeSheet]);
 
   const handleCopySpreadsheetHeader = async () => {
     try {
@@ -794,18 +1758,18 @@ export const BatchSchedulePasteModal: React.FC<
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl my-auto bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4"
+        className="w-full max-w-4xl my-auto bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-4"
       >
         {/* Cabeçalho */}
         <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">
-            <ListPlus className="w-5 h-5 sm:w-6 sm:h-6 text-cyan-400 shrink-0" />
+            <FileSpreadsheet className="w-5 h-5 sm:w-6 sm:h-6 text-cyan-400 shrink-0" />
             <div className="min-w-0">
               <h3 className="text-base sm:text-lg font-extrabold text-white truncate">
                 Inclusão de Escalas em Lote
               </h3>
               <p className="text-[11px] sm:text-xs text-slate-400 truncate">
-                Cole uma escala por linha ou direto de uma planilha (Excel / Google Sheets).
+                Envie uma planilha Excel (.xlsx, .xls, .csv) para leitura e distribuição automática dos dados.
               </p>
             </div>
           </div>
@@ -820,6 +1784,74 @@ export const BatchSchedulePasteModal: React.FC<
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* Alternador de modo + Situação padrão */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-950 border border-slate-800">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('excel');
+                setExcludedKeys({});
+                setErrorText(null);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                mode === 'excel'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Planilha Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('paste');
+                setExcludedKeys({});
+                setErrorText(null);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                mode === 'paste'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Colar texto
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={downloadExcelTemplate}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-emerald-300 transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Baixar modelo Excel
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] text-slate-400 font-medium">
+                Situação padrão:
+              </span>
+              <select
+                value={defaultStatus}
+                onChange={(e) =>
+                  setDefaultStatus(e.target.value as ScheduleStatus)
+                }
+                className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs focus:outline-none focus:border-cyan-500 cursor-pointer"
+              >
+                {SCHEDULE_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
         </div>
 
         {/* Erro */}
@@ -839,100 +1871,306 @@ export const BatchSchedulePasteModal: React.FC<
           </div>
         )}
 
-        {/* Guia de formato + ações rápidas */}
-        <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-orange-400">
-              Formato aceito (1 escala por linha)
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setRawText(SAMPLE_LINES);
-                  setExcludedKeys({});
+        {/* MODO PLANILHA EXCEL */}
+        {mode === 'excel' && (
+          <div className="space-y-3">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv,.ods"
+              onChange={(e) => handleSelectExcelFile(e.target.files?.[0])}
+              className="hidden"
+            />
+
+            {!loadedExcel ? (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition-colors cursor-pointer"
+                onDragLeave={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  const droppedFile = e.dataTransfer.files?.[0];
+                  void handleSelectExcelFile(droppedFile);
+                }}
+                onClick={() => fileInputRef.current?.click()}
+                className={`rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-all cursor-pointer ${
+                  isDragging
+                    ? 'border-cyan-400 bg-cyan-500/10'
+                    : 'border-slate-700 hover:border-cyan-500/60 bg-slate-950/70 hover:bg-slate-950'
+                }`}
               >
-                <Sparkles className="w-3 h-3 text-amber-400" />
-                Inserir exemplo
-              </button>
-              <button
-                type="button"
-                onClick={handleCopySpreadsheetHeader}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition-colors cursor-pointer"
-              >
-                {copiedHeader ? (
-                  <>
-                    <Check className="w-3 h-3 text-emerald-400" />
-                    Cabeçalho copiado
-                  </>
-                ) : (
-                  <>
-                    <ClipboardCopy className="w-3 h-3 text-cyan-400" />
-                    Copiar cabeçalho p/ planilha
-                  </>
+                <div className="mx-auto w-12 h-12 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mb-3">
+                  <Upload className="w-6 h-6 text-cyan-400" />
+                </div>
+                <p className="text-sm sm:text-base font-bold text-white">
+                  {isReadingFile
+                    ? 'Lendo planilha Excel...'
+                    : 'Arraste sua planilha Excel aqui ou clique para selecionar'}
+                </p>
+                <p className="text-xs text-slate-400 mt-1 max-w-lg mx-auto">
+                  Aceita arquivos <strong className="text-slate-300">.xlsx, .xls, .csv e .ods</strong> (até 5 MB). O sistema reconhece automaticamente colunas de{' '}
+                  <strong className="text-slate-300">
+                    Data, Horário, Culto, Ministro, Funções (Vocal, Violão, Bateria...), Músicas, Ensaio e Observações
+                  </strong>{' '}
+                  e permite ajustar qualquer coluna antes de importar.
+                </p>
+                <div className="mt-4">
+                  <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition-colors">
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    Escolher arquivo Excel
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Barra do arquivo carregado + seleção de aba e linha de cabeçalho */}
+                <div className="rounded-xl bg-slate-950/90 border border-slate-800 p-3 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                        <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold text-white truncate">
+                          {loadedExcel.fileName}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {formatBytes(loadedExcel.fileSizeBytes)} •{' '}
+                          {activeSheet?.columnCount || 0} colunas detectadas •{' '}
+                          {mappedColumnsCount} distribuídas
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isImporting}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
+                      Trocar arquivo
+                    </button>
+                  </div>
+
+                  {/* Controles de aba e linha de cabeçalho */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-800/80">
+                    {loadedExcel.sheets.length > 1 && (
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-400">
+                          Aba da planilha:
+                        </label>
+                        <select
+                          value={selectedSheetIndex}
+                          onChange={(e) =>
+                            handleSheetChange(Number(e.target.value))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-white text-xs focus:outline-none focus:border-cyan-500 cursor-pointer"
+                        >
+                          {loadedExcel.sheets.map((s, idx) => (
+                            <option key={s.sheetName} value={idx}>
+                              {s.sheetName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div
+                      className={`space-y-1 ${
+                        loadedExcel.sheets.length <= 1 ? 'sm:col-span-2' : ''
+                      }`}
+                    >
+                      <label className="block text-[11px] font-semibold text-slate-400">
+                        Linha de cabeçalho (títulos das colunas):
+                      </label>
+                      <select
+                        value={headerRowIndex}
+                        onChange={(e) =>
+                          handleHeaderRowChange(Number(e.target.value))
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-white text-xs focus:outline-none focus:border-cyan-500 cursor-pointer"
+                      >
+                        {headerRowOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Mapeamento / Distribuição de Colunas */}
+                {activeSheet && columnPreviews.length > 0 && (
+                  <div className="rounded-xl bg-slate-950/75 border border-slate-800 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setIsMapperExpanded((prev) => !prev)}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-900/60 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Columns3 className="w-4 h-4 text-orange-400 shrink-0" />
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                          Distribuição das colunas
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10.5px] font-bold tabular-nums">
+                          {mappedColumnsCount}/{columnPreviews.length} mapeadas
+                        </span>
+                        {!hasDateColumnMapped && (
+                          <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10.5px] font-bold">
+                            Selecione a coluna de Data
+                          </span>
+                        )}
+                      </div>
+
+                      {isMapperExpanded ? (
+                        <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                      )}
+                    </button>
+
+                    {isMapperExpanded && (
+                      <div className="p-3 pt-1 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto">
+                        {columnPreviews.map((col) => {
+                          const isMapped = col.mapping !== 'ignore';
+                          return (
+                            <div
+                              key={col.colIdx}
+                              className={`rounded-lg p-2 border space-y-1.5 transition-colors ${
+                                isMapped
+                                  ? 'bg-slate-900/90 border-cyan-500/35'
+                                  : 'bg-slate-950/60 border-slate-800/80 opacity-75'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="text-[11px] font-bold text-white truncate">
+                                  <span className="text-orange-400 mr-1">
+                                    {col.colLetter}
+                                  </span>
+                                  {col.headerLabel}
+                                </span>
+                              </div>
+
+                              <p
+                                className="text-[10.5px] text-slate-400 truncate"
+                                title={col.sampleValue || 'Sem exemplo'}
+                              >
+                                Ex:{' '}
+                                <span className="text-slate-300">
+                                  {col.sampleValue || '—'}
+                                </span>
+                              </p>
+
+                              <select
+                                value={col.mapping}
+                                onChange={(e) => {
+                                  const nextVal = e.target
+                                    .value as ColumnMappingKey;
+                                  setColumnMappings((prev) =>
+                                    prev.map((m, idx) =>
+                                      idx === col.colIdx ? nextVal : m
+                                    )
+                                  );
+                                  setExcludedKeys({});
+                                }}
+                                className={`w-full px-2 py-1 rounded-md text-[11px] font-semibold focus:outline-none cursor-pointer border ${
+                                  isMapped
+                                    ? 'bg-slate-950 border-cyan-500/40 text-cyan-200 focus:border-cyan-400'
+                                    : 'bg-slate-950 border-slate-800 text-slate-400 focus:border-slate-600'
+                                }`}
+                              >
+                                {MAPPING_SELECT_GROUPS.map((group) => (
+                                  <optgroup
+                                    key={group.label}
+                                    label={group.label}
+                                  >
+                                    {group.options.map((opt) => (
+                                      <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                      </option>
+                                    ))}
+                                  </optgroup>
+                                ))}
+                              </select>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
-              </button>
-            </div>
+              </>
+            )}
           </div>
+        )}
 
-          <p className="text-[11px] sm:text-xs text-slate-300 leading-relaxed font-mono bg-slate-900/90 border border-slate-800/80 rounded-lg px-2.5 py-1.5 overflow-x-auto whitespace-nowrap">
-            Data ; Horário ; Culto ; Ministro ; Equipe (Função: Nome / ...) ; Músicas (Nome (Tom), ...) ; Ensaio ; Obs
-          </p>
+        {/* MODO COLAR TEXTO */}
+        {mode === 'paste' && (
+          <div className="space-y-3">
+            <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-orange-400">
+                  Formato aceito (1 escala por linha)
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRawText(SAMPLE_LINES);
+                      setExcludedKeys({});
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3 text-amber-400" />
+                    Inserir exemplo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopySpreadsheetHeader}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200 transition-colors cursor-pointer"
+                  >
+                    {copiedHeader ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-400" />
+                        Cabeçalho copiado
+                      </>
+                    ) : (
+                      <>
+                        <ClipboardCopy className="w-3 h-3 text-cyan-400" />
+                        Copiar cabeçalho p/ planilha
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
 
-          <p className="text-[11px] text-slate-400 leading-snug flex items-start gap-1.5">
-            <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
-            <span>
-              Também aceita colagem direta de planilhas com colunas separadas (ex:{' '}
-              <strong className="text-slate-300">
-                Data, Horário, Culto, Ministro, Vocal, Violão, Guitarra, Baixo, Teclado, Bateria, Músicas
-              </strong>
-              ). Integrantes e músicas cadastrados são vinculados automaticamente.
-            </span>
-          </p>
-        </div>
-
-        {/* Textarea + Status padrão */}
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-xs font-semibold text-slate-300">
-              Cole as linhas das escalas abaixo:
-            </label>
-
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] text-slate-400 font-medium">
-                Situação padrão:
-              </span>
-              <select
-                value={defaultStatus}
-                onChange={(e) =>
-                  setDefaultStatus(e.target.value as ScheduleStatus)
-                }
-                className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-white text-xs focus:outline-none focus:border-cyan-500 cursor-pointer"
-              >
-                {SCHEDULE_STATUSES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
+              <p className="text-[11px] sm:text-xs text-slate-300 leading-relaxed font-mono bg-slate-900/90 border border-slate-800/80 rounded-lg px-2.5 py-1.5 overflow-x-auto whitespace-nowrap">
+                Data ; Horário ; Culto ; Ministro ; Equipe (Função: Nome / ...) ; Músicas (Nome (Tom), ...) ; Ensaio ; Obs
+              </p>
             </div>
-          </div>
 
-          <textarea
-            rows={6}
-            value={rawText}
-            onChange={(e) => {
-              setRawText(e.target.value);
-              setExcludedKeys({});
-            }}
-            placeholder={
-              'Ex:\n05/01/2026 ; 19:00 ; Culto de Domingo ; João ; Vocal: Maria, Ana / Violão: Lucas / Bateria: Carlos ; Bondade de Deus (G), Santo Pra Sempre\n12/01/2026 ; 19:00 ; Culto de Domingo ; Maria ; Vocal: Ana / Teclado: Pedro ; Quão Grande é o Meu Deus (A)'
-            }
-            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 text-xs font-mono leading-relaxed resize-y"
-          />
-        </div>
+            <textarea
+              rows={5}
+              value={rawText}
+              onChange={(e) => {
+                setRawText(e.target.value);
+                setExcludedKeys({});
+              }}
+              placeholder={
+                'Ex:\n05/01/2026 ; 19:00 ; Culto de Domingo ; João ; Vocal: Maria, Ana / Violão: Lucas / Bateria: Carlos ; Bondade de Deus (G), Santo Pra Sempre\n12/01/2026 ; 19:00 ; Culto de Domingo ; Maria ; Vocal: Ana / Teclado: Pedro ; Quão Grande é o Meu Deus (A)'
+              }
+              className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 text-xs font-mono leading-relaxed resize-y"
+            />
+          </div>
+        )}
 
         {/* Pré-visualização em tempo real */}
         {visibleRows.length > 0 && (
@@ -940,11 +2178,11 @@ export const BatchSchedulePasteModal: React.FC<
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Pré-visualização
+                  Pré-visualização distribuída
                 </span>
                 <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold tabular-nums">
                   {validRows.length}{' '}
-                  {validRows.length === 1 ? 'válida' : 'válidas'}
+                  {validRows.length === 1 ? 'escala pronta' : 'escalas prontas'}
                 </span>
                 {errorRows.length > 0 && (
                   <span className="px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-300 text-[11px] font-bold tabular-nums">
@@ -954,14 +2192,14 @@ export const BatchSchedulePasteModal: React.FC<
                 )}
               </div>
 
-              {parsed.detectedHeaderColumns && (
+              {mode === 'paste' && pasteParsed.detectedHeaderColumns && (
                 <span className="text-[11px] text-cyan-400 font-medium">
-                  Colunas da planilha detectadas automaticamente
+                  Colunas detectadas automaticamente
                 </span>
               )}
             </div>
 
-            <div className="max-h-64 overflow-y-auto space-y-2 pr-1">
+            <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
               {visibleRows.map((row) => {
                 if (row.error || !row.schedule) {
                   return (
@@ -1117,13 +2355,22 @@ export const BatchSchedulePasteModal: React.FC<
           <button
             type="button"
             onClick={() => {
-              setRawText('');
-              setExcludedKeys({});
+              if (mode === 'excel') {
+                setLoadedExcel(null);
+                setColumnMappings([]);
+                setExcludedKeys({});
+                setErrorText(null);
+              } else {
+                setRawText('');
+                setExcludedKeys({});
+              }
             }}
-            disabled={!rawText || isImporting}
+            disabled={
+              isImporting || (mode === 'excel' ? !loadedExcel : !rawText)
+            }
             className="px-3 py-2 rounded-xl bg-slate-800/70 hover:bg-slate-800 text-slate-300 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40"
           >
-            Limpar texto
+            {mode === 'excel' ? 'Remover planilha' : 'Limpar texto'}
           </button>
 
           <div className="flex items-center gap-2">
