@@ -397,6 +397,17 @@ export const EscalasTab: React.FC<EscalasTabProps> = ({ isMinistryAdmin }) => {
     }
   }, [ministryBatchScheduleTrigger, isMinistryAdmin]);
 
+  useEffect(() => {
+    if (
+      isMinistryAdmin &&
+      ministryBatchScheduleTrigger !== lastHandledBatchTriggerRef.current
+    ) {
+      lastHandledBatchTriggerRef.current = ministryBatchScheduleTrigger;
+      setFeedback(null);
+      setIsBatchModalOpen(true);
+    }
+  }, [ministryBatchScheduleTrigger, isMinistryAdmin]);
+
   const openEditModal = (item: MinistrySchedule) => {
     const nextTitle = item.title || '';
     const nextDate = item.date || getTodayISO();
